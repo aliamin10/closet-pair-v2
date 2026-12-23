@@ -83,8 +83,9 @@ function clothingColors(pixels,mask) {
   return samplePalette(pixels.data,pixels.width,pixels.height,{mask,limit:4,step:2,preferChroma:true});
 }
 function mountPhotoCheck(body) {
-  body.innerHTML='<section class="panel"><h2>Outfit photo</h2><label for="outfitPhoto">Take or choose one photo</label><input id="outfitPhoto" type="file" accept="image/*"><p class="muted">Your photo stays on this device and is not saved.</p><p id="detectorStatus" class="muted" role="status">Loading clothing detector…</p><p id="offlineNotice" class="muted" hidden>Offline detector storage is unavailable. Manual selection remains available offline.</p><canvas id="photoCanvas" width="320" height="400" hidden></canvas><div id="photoControls" hidden><p class="muted">If several people are visible, choose your own clothing or use a cropped photo.</p><div class="photopalette" id="tapColors"></div><label class="photo-confirm" id="confirmWrap" hidden><input type="checkbox" id="confirmClothes"> I’ve checked that the highlight shows only my clothing</label><div class="photo-actions"><button type="button" class="secondary" id="fixSelection">Fix selection</button><button type="button" class="secondary" id="choosePerson">Select my clothing</button><button type="button" class="secondary" id="resetSelection" hidden>Start selection again</button></div><button id="checkPhoto" disabled>Check photo</button></div><div id="checkResult" role="status"></div></section>';
-  const canvas=$('#photoCanvas'), ctx=canvas.getContext('2d'), base=document.createElement('canvas');
+  body.innerHTML='<section class="panel"><h2>Outfit photo</h2><label for="outfitPhoto">Take or choose one photo</label><input id="outfitPhoto" type="file" accept="image/*"><p class="muted">Your photo stays on this device and is not saved.</p><div id="cropEditor" class="photo-crop" hidden></div><p id="detectorStatus" class="muted" role="status">Loading clothing detector…</p><p id="offlineNotice" class="muted" hidden>Offline detector storage is unavailable. Manual selection remains available offline.</p><canvas id="photoCanvas" width="320" height="400" hidden></canvas><div id="photoControls" hidden><button type="button" class="secondary" id="adjustCrop">Adjust crop</button><p class="muted">If several people are visible, choose your own clothing or use a cropped photo.</p><div class="photopalette" id="tapColors"></div><label class="photo-confirm" id="confirmWrap" hidden><input type="checkbox" id="confirmClothes"> I’ve checked that the highlight shows only my clothing</label><div class="photo-actions"><button type="button" class="secondary" id="fixSelection">Fix selection</button><button type="button" class="secondary" id="choosePerson">Select my clothing</button><button type="button" class="secondary" id="resetSelection" hidden>Start selection again</button></div><details class="photo-context"><summary>Optional style context</summary><label>Style direction<select id="photoStyle"><option value="">No preference</option><option value="minimalist">Minimalist</option><option value="classic">Classic</option><option value="streetwear">Streetwear</option><option value="relaxed">Relaxed</option></select></label><label>Occasion<select id="photoOccasion"><option value="">No occasion</option><option value="everyday">Everyday</option><option value="work">Work</option><option value="dinner">Dinner</option><option value="formal">Formal event</option></select></label></details><button id="checkPhoto" disabled>Check photo</button></div><div id="checkResult" role="status"></div></section>';
+  const canvas=$('#photoCanvas'), ctx=canvas.getContext('2d'), base=document.createElement('canvas'), original=document.createElement('canvas');
+  const editor=$('#cropEditor');let cropBox={x:0,y:0,w:1,h:1};
   const status=$('#detectorStatus'), controls=$('#photoControls'), check=$('#checkPhoto'), confirm=$('#confirmClothes');
   let worker=null, model='loading', timer, generation=0, hasPhoto=false, mode='auto';
   let mask=null, fullMask=null, split=null, colors=[], spots=[], drag=null, rect=null, busy=false;
@@ -95,22 +96,33 @@ function mountPhotoCheck(body) {
   function startWorker(){
     if(!window.Worker||!window.createImageBitmap){fallback('Automatic detection is unavailable.');return}
     try{
-      worker=new Worker('./vision-worker.js?v=27');model='loading';
+      worker=new Worker('./vision-worker.js?v=28');model='loading';
       timer=setTimeout(()=>fallback('The detector took too long to load.'),60000);
       worker.onerror=()=>fallback('The clothing detector could not start.');
       worker.onmessage=({data})=>{
         if(data.type==='error'){fallback('The clothing detector could not run.');return}
-        if(data.type==='ready'){clearTimeout(timer);model='ready';$('#offlineNotice').hidden=!!data.offlineCached;if(hasPhoto&&mode==='auto')run();else if(!hasPhoto)statusText('Detector ready. Choose a photo.');return}
+        if(data.type==='ready'){clearTimeout(timer);model='ready';$('#offlineNotice').hidden=!!data.offlineCached;if(hasPhoto&&mode==='auto')run();else if(!hasPhoto&&editor.hidden)statusText('Detector ready. Choose a photo.');return}
         if(data.type!=='mask'||data.id!==generation)return;
         clearTimeout(timer);busy=false;
         if(mode!=='auto')return;
         if(data.ms>12000){fallback('Detection is too slow on this device.');return}
         try{
-          mask=fullMask=refineClothingMask(clothingMaskAtSize(data.labels,data.width,data.height,base.width,base.height),base.width,base.height);
-          if(maskCoverage(mask)<.015){fallback('Very little clothing was detected.');return}
-          split=possiblePeopleSplit(mask,base.width,base.height);
-          if(split||possibleMultipleFaces(data.labels,data.width,data.height)){mode='person';rect=null;colors=[];statusText(split?'Possible multiple people. Tap your side or drag a box around your clothing.':'Possible multiple people. Drag a box around your clothing.');paint()}
-          else {mode='auto';setColors(mask);statusText(colors.length?'Highlighted areas are used for the color check.':'No usable clothing colors found. Fix selection to pick them.');if(!colors.length)mode='manual';paint()}
+          fullMask=refineClothingMask(clothingMaskAtSize(data.labels,data.width,data.height,base.width,base.height),base.width,base.height);
+          if(maskCoverage(fullMask)<.015){fallback('Very little clothing was detected.');return}
+          const main=isolateMainClothing(data.labels,data.width,data.height,fullMask,base.width,base.height);
+          mask=main.mask;
+          split=possiblePeopleSplit(fullMask,base.width,base.height);
+          if(!main.multiple&&split){
+            const left=maskInRect(fullMask,base.width,base.height,{x0:0,y0:0,x1:split.x,y1:base.height});
+            const right=maskInRect(fullMask,base.width,base.height,{x0:split.x,y0:0,x1:base.width,y1:base.height});
+            const weight=m=>m.reduce((sum,v,p)=>sum+(v?1-Math.abs((p%base.width)/base.width-.5)*.4:0),0);
+            mask=weight(left)>=weight(right)?left:right;
+          }
+          mode='auto';setColors(mask);
+          statusText(!colors.length?'No usable clothing colors found. Fix selection to pick them.':
+            main.multiple||split?'Main person estimated. Check the highlight and adjust the crop if it includes someone else.':
+            'Review the highlighted clothing. Adjust the crop if another person is included.');
+          if(!colors.length)mode='manual';paint();
         }catch(_){fallback('The clothing selection could not be read.')}
       };
       worker.postMessage({type:'init'});
@@ -127,7 +139,7 @@ function mountPhotoCheck(body) {
       const bitmap=await createImageBitmap(base);
       if(id!==generation||!worker||mode!=='auto'){bitmap.close();return}
       worker.postMessage({type:'segment',bitmap,id},[bitmap]);
-    }catch(_){fallback('The photo could not be processed.')}
+    }catch(_){if(id===generation)fallback('The photo could not be processed.')}
   }
   function paint(){
     if(!hasPhoto)return;
@@ -164,20 +176,43 @@ function mountPhotoCheck(body) {
     mask=selected;mode='auto';confirm.checked=false;setColors(mask);statusText('Highlighted areas are used for the color check.');paint();
   }
   function point(e){const r=canvas.getBoundingClientRect();return {x:Math.max(0,Math.min(canvas.width-1,(e.clientX-r.left)*canvas.width/r.width)),y:Math.max(0,Math.min(canvas.height-1,(e.clientY-r.top)*canvas.height/r.height))}}
+  function openCrop(){
+    if(!original.width||!original.height)return;
+    ++generation;hasPhoto=false;mask=null;fullMask=null;split=null;colors=[];spots=[];drag=null;
+    canvas.hidden=true;controls.hidden=true;$('#checkResult').innerHTML='';check.disabled=true;
+    if(busy){stopWorker();model='failed'}
+    statusText('Choose the person to analyze, then apply the crop.');
+    mountOutfitCrop(editor,original,cropBox,applyCrop);
+  }
+  function applyCrop(box){
+    cropBox=box;const id=++generation;
+    const sx=Math.round(box.x*original.width),sy=Math.round(box.y*original.height);
+    const sw=Math.max(1,Math.min(original.width-sx,Math.round(box.w*original.width)));
+    const sh=Math.max(1,Math.min(original.height-sy,Math.round(box.h*original.height)));
+    const scale=Math.min(1,640/Math.max(sw,sh));
+    canvas.width=base.width=Math.max(1,Math.round(sw*scale));canvas.height=base.height=Math.max(1,Math.round(sh*scale));
+    base.getContext('2d').drawImage(original,sx,sy,sw,sh,0,0,base.width,base.height);
+    mask=null;fullMask=null;split=null;colors=[];spots=[];confirm.checked=false;mode='auto';hasPhoto=true;
+    editor.hidden=true;canvas.hidden=false;controls.hidden=false;paint();
+    if(model==='failed'){stopWorker();startWorker()}
+    if(model==='ready')run();else if(model==='failed')manual();else statusText('Loading clothing detector…');
+  }
   $('#outfitPhoto').onchange=e=>{
     const f=e.target.files[0],id=++generation;hasPhoto=false;mask=null;fullMask=null;split=null;confirm.checked=false;colors=[];spots=[];drag=null;mode='auto';
-    canvas.hidden=true;controls.hidden=true;$('#checkResult').innerHTML='';check.disabled=true;statusText(f?'Opening photo…':model==='ready'?'Detector ready. Choose a photo.':'Loading clothing detector…');
-    if(busy||model==='failed'){stopWorker();startWorker()}
-    if(!f)return;
+    canvas.hidden=true;controls.hidden=true;editor.hidden=true;$('#checkResult').innerHTML='';check.disabled=true;
+    if(busy){stopWorker();model='failed'}
+    if(!f){statusText('Choose a photo.');return}
+    statusText('Opening photo…');
     const url=URL.createObjectURL(f),im=new Image();
     im.onload=()=>{URL.revokeObjectURL(url);if(id!==generation||!canvas.isConnected)return;
-      const scale=Math.min(1,640/Math.max(im.width,im.height));
-      canvas.width=base.width=Math.max(1,Math.round(im.width*scale));canvas.height=base.height=Math.max(1,Math.round(im.height*scale));
-      base.getContext('2d').drawImage(im,0,0,base.width,base.height);hasPhoto=true;canvas.hidden=false;controls.hidden=false;paint();
-      if(model==='ready')run();else if(model==='failed')manual();else statusText('Loading clothing detector…');
+      const scale=Math.min(1,1600/Math.max(im.width,im.height));
+      original.width=Math.max(1,Math.round(im.width*scale));original.height=Math.max(1,Math.round(im.height*scale));
+      original.getContext('2d').drawImage(im,0,0,original.width,original.height);
+      cropBox={x:0,y:0,w:1,h:1};openCrop();
     };
     im.onerror=()=>{URL.revokeObjectURL(url);if(id===generation)statusText('Could not open this photo.')};im.src=url;
   };
+  $('#adjustCrop').onclick=openCrop;
   confirm.onchange=paint;
   $('#fixSelection').onclick=manual;
   $('#resetSelection').onclick=manual;
@@ -204,7 +239,10 @@ function mountPhotoCheck(body) {
     const picked=mode==='manual'?spots.map(p=>p.color):colors, unique=[];
     for(const c of picked)if(unique.every(v=>rgb(v).reduce((n,x,i)=>n+(x-rgb(c)[i])**2,0)>55**2))unique.push(c);
     if(!unique.length||(mode==='manual'&&spots.length<2))return;
-    showCheckResult(unique.map((color,n)=>({id:'photo-'+n,color})),true);
+    const selected=unique.map((color,n)=>({id:'photo-'+n,color}));
+    const pixels=mode==='auto'&&mask?base.getContext('2d').getImageData(0,0,base.width,base.height):null;
+    const report=analyzeOutfitPhoto(pixels,pixels?mask:null,unique,{style:$('#photoStyle').value,occasion:$('#photoOccasion').value});
+    showCheckResult(selected,true,report);
   };
   startWorker();
   const observer=new MutationObserver(()=>{if(!canvas.isConnected){stopWorker();observer.disconnect()}});
