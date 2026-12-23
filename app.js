@@ -231,22 +231,11 @@ note(savedKeys.includes(key)?'Look saved':'Look removed')
 // Other views use the same bounded complete-look search.
 function combinations(collection){return runSearch(collection,{completeOnly:true,accessories:false})}
 let ranked=[];
-const inspiration=[
-{title:' Denim blue + beige',colors:['blue','neutral'],url:'https://unsplash.com/photos/woman-wearing-blue-denim-jacket-and-beige-pants-RQqqmNp4bDc',credit:'Allison Heine · Unsplash'},
-{title:'Cream knit + blue denim',colors:['neutral','blue'],url:'https://unsplash.com/photos/woman-wearing-beige-sweater-and-blue-denim-jeans-C1CBoWdsvrI',credit:'Annie Spratt · Unsplash'},
-{title:'Navy + warm brown',colors:['navy','brown'],url:'https://www.whowhatwear.com/fashion/trends/navy-and-cognac-brown-colour-trend-2026',credit:'Who What Wear · Style feature'},
-{title:'Navy + soft neutrals',colors:['navy','neutral'],url:'https://www.whowhatwear.com/colors-that-go-with-navy-blue',credit:'Who What Wear · Style feature'}
-];
-function inspirationFor(list){
-let palette=new Set(list.flatMap(i=>{let name=colorName(i.color);return [family(i.color),...(name.includes('navy')?['navy']:[]),...(name==='brown'?['brown']:[])]}));
-return inspiration.map(x=>({...x,match:x.colors.filter(c=>palette.has(c)).length})).filter(x=>x.match===x.colors.length).sort((a,b)=>b.match-a.match)[0];
-}
-function inspirationLink(list){let x=inspirationFor(list);return x?'<div class="inspiration"><div class="eyebrow">Real-world inspiration</div><a href="'+x.url+'" target="_blank" rel="noopener noreferrer">'+esc(x.title.trim())+' ↗</a><div class="muted">'+esc(x.credit)+' · Similar palette</div></div>':''}
 function outfits(){
 let saved=savedLooks();
 ranked=outfitTab==='saved'?saved:runSearch(items,{completeOnly:true,accessories:false}).slice(0,10);
 main.innerHTML=heading('Color matching','Outfits')+'<div class="tabs"><button class="'+(outfitTab==='all'?'':'secondary')+'" onclick="setOutfitTab(\'all\')">Top picks</button><button class="'+(outfitTab==='saved'?'':'secondary')+'" onclick="setOutfitTab(\'saved\')">Saved ('+saved.length+')</button></div><p class="muted">'+(outfitTab==='saved'?'Your bookmarked combinations.':'Ranked by color harmony and formality.')+'</p>'+
-(ranked.length?ranked.map((r,n)=>'<section class="panel outfit"><span class="score">'+r.points+'/100</span><h2>Look '+(n+1)+'</h2><div class="tiles">'+r.list.map(i=>'<div class="tile"><img alt="'+esc(i.name)+'" src="'+i.photo+'"><div class="muted">'+i.category+'</div></div>').join('')+'</div><p>'+esc(r.why==='.'?'Balanced starting combination.':r.why)+'</p>'+inspirationLink(r.list)+'<div class="actions"><button class="secondary" onclick="openSwap('+n+')">Swap a piece</button><button onclick="wear('+n+')">Wear today</button><button class="secondary" data-outfit-save="'+n+'" onclick="toggleSaved('+n+')">'+(savedKeys.includes(r.key)?'★ Saved':'☆ Save look')+'</button><button class="secondary" onclick="dislike('+n+')">Dislike</button></div></section>').join(''):'<section class="panel">'+(outfitTab==='saved'?'Save a look from Check or Top picks to find it here.':'Add at least one top, bottom, and pair of shoes to see outfits.')+'</section>')+(outfitTab==='all'?missingTip():'')}
+(ranked.length?ranked.map((r,n)=>'<section class="panel outfit"><span class="score">'+r.points+'/100</span><h2>Look '+(n+1)+'</h2><div class="tiles">'+r.list.map(i=>'<div class="tile"><img alt="'+esc(i.name)+'" src="'+i.photo+'"><div class="muted">'+i.category+'</div></div>').join('')+'</div><p>'+esc(r.why==='.'?'Balanced starting combination.':r.why)+'</p>'+'<div class="actions"><button class="secondary" onclick="openSwap('+n+')">Swap a piece</button><button onclick="wear('+n+')">Wear today</button><button class="secondary" data-outfit-save="'+n+'" onclick="toggleSaved('+n+')">'+(savedKeys.includes(r.key)?'★ Saved':'☆ Save look')+'</button><button class="secondary" onclick="dislike('+n+')">Dislike</button></div></section>').join(''):'<section class="panel">'+(outfitTab==='saved'?'Save a look from Check or Top picks to find it here.':'Add at least one top, bottom, and pair of shoes to see outfits.')+'</section>')+(outfitTab==='all'?missingTip():'')}
 
 function setOutfitTab(tab){outfitTab=tab;outfits()}
 async function toggleSaved(n){let key=ranked[n].key;savedKeys=savedKeys.includes(key)?savedKeys.filter(k=>k!==key):[...savedKeys,key];await save();outfits();if(savedKeys.includes(key)){let b=main.querySelector('[data-outfit-save="'+n+'"]');if(b)playSaveFeedback(b)}note(savedKeys.includes(key)?'Look saved':'Look removed')}
