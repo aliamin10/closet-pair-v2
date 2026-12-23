@@ -17,3 +17,24 @@
 .studioPiece{border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0;background:var(--paper)}.studioPiece select,#studioForm>select{width:100%}.reportScores{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.reportScores div{background:var(--white);padding:10px;border-radius:12px}.reportScores strong,.reportScores span{display:block}.reportScores strong{font:30px Georgia,serif}.reportScores span{font-size:12px;color:var(--muted)}
 
 .featurelinks,.swapslots{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.optionrow{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.optionrow img{width:64px;height:64px;object-fit:contain;background:var(--soft);border-radius:10px}.optionrow>div{flex:1}.planrow{padding:14px 0;border-bottom:1px solid var(--line)}.planrow .minioutfit{margin:10px 0}.panel>form select{width:100%}.swapslots button{text-transform:capitalize}
+
+/* Short, non-blocking motion for the styling studio */
+@keyframes page-reveal{from{opacity:.65;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@keyframes swatch-reveal{from{opacity:0;transform:translateY(6px) scale(.95)}to{opacity:1;transform:none}}
+@keyframes piece-reveal{from{opacity:.65;transform:translateX(5px)}to{opacity:1;transform:none}}
+@keyframes ring-fill{from{stroke-dashoffset:100}to{stroke-dashoffset:var(--remaining)}}
+main > *{animation:page-reveal .22s ease-out both}
+.photopalette span{animation:swatch-reveal .28s ease-out both}
+.photopalette span:nth-child(2){animation-delay:.04s}.photopalette span:nth-child(3){animation-delay:.08s}.photopalette span:nth-child(4){animation-delay:.12s}
+#studioResult .matchresult,#photoResult .matchresult{animation:page-reveal .3s ease-out both}
+#swapOptions,.swapslots + .minioutfit{animation:piece-reveal .24s ease-out both}
+.card,button,.matchitem{transition:transform .15s ease,background-color .15s ease,border-color .15s ease}
+button:active{transform:scale(.98)}
+@media(hover:hover){.card:hover{transform:translateY(-2px)}}
+.reportScores .ring-wrap{position:relative;width:54px;height:54px;display:grid;place-items:center}
+.score-ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);fill:none;stroke-width:3}
+.score-ring .track{stroke:var(--line)}.score-ring .fill{stroke:var(--accent);stroke-linecap:round;animation:ring-fill .65s ease-out both}
+.ring-wrap strong{font-size:18px;line-height:1}
+.reduce-motion *, .reduce-motion *::before,.reduce-motion *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.reportScores .ring-wrap{padding:0;background:transparent}
