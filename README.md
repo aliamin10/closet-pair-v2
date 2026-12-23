@@ -1,33 +1,30 @@
-# Closet Pair
+# Closet Pair V3 preview
 
-A phone-first, local-only wardrobe PWA. Built with plain HTML, CSS and JavaScript.
+A local-only, installable wardrobe app. This preview includes outfit boards, a daily suggestion, saved looks, wardrobe search, wear history, preferred formality and optional edge-based background cleanup.
 
-## Try it
+## Run on a computer
 
-Serve this folder with any static web server. For a computer with Python installed, run `python3 -m http.server 8000` from this folder and open http://localhost:8000. Use “Try sample clothes” on Home, then open Outfits. Add a photo, adjust the crop, apply it, check the color and tags, and save. Edit or delete items in Wardrobe. Settings contains JSON backup and high contrast.
+Open Terminal in this folder and run:
 
-## Test on a phone
+    python3 -m http.server 8000
 
-Publish the contents of this folder to a free static HTTPS host such as GitHub Pages. Open the published address on your phone. Use the browser’s Add to Home Screen or Install option when available. After the first successful online load and service worker installation, turn on airplane mode and reload to check offline use. A plain HTTP LAN address generally cannot enable installation or offline service workers.
+Open http://localhost:8000. Stop the server with Control+C.
 
-## Publish on GitHub Pages
+## Test
 
-Place these files in a repository, then enable Pages in the repository’s Settings → Pages and choose the branch and folder containing index.html. The relative paths support a repository subdirectory. Hosting only serves app files. Wardrobe photos remain in the browser’s IndexedDB.
+1. On Home, select Try sample clothes.
+2. Open Outfits, save a look and check the Saved tab. Tap Wear today and find the entry under Settings → View wear history.
+3. Search the Wardrobe by color or name.
+4. Add a photo, adjust its crop and try Remove simple background. Check the result before saving.
+5. Change preferred formality in Settings and compare outfit scores.
+6. Export a backup and try restoring it.
 
-## Matching rules
+## Phone preview
 
-Each combination contains a top, bottom and shoes, with an optional outerwear item. The score starts at 60. Neutrals add 4 each up to 12. Hues within 35 degrees add 7 per pair, and near-opposites add 5. Some intermediate hue distances subtract 5. More than two bright colors subtract 9 per extra bright color. Multiple non-solid patterns subtract 9 per extra pattern. Matching formality adds 7, and a formality spread subtracts 7 per level. A dislike subtracts 12, up to 40. Scores are capped at 100.
+Publish these files to a separate GitHub Pages repository for testing. Put index.html and the other files at the repository root. In Settings → Pages choose Deploy from a branch, main, /(root). Open the HTTPS address on your phone. Use Add to Home Screen in Safari or Install app in Chrome. After the first online load, check offline use with airplane mode.
 
-For example, a navy top, gray trousers and brown shoes can benefit from neutral anchors and matched formality. A bright yellow striped top, bright green patterned trousers and formal shoes can lose points for competing patterns and formality. These are heuristics, not a stylist’s judgment.
+## Notes
 
-## Limitations
+Background cleanup works best with a plain, contrasting background. It can remove parts of garments that resemble the background. Re-crop and save without cleanup if needed. Color matching is rule based. The daily suggestion is the highest-ranked current combination, and can repeat. Preferences currently cover formality. Photos, saved looks and history remain in browser storage. Export backups regularly because browsers can clear local storage.
 
-Color detection samples the center of the crop and can mistake a background for fabric. Correct it with the color picker. Accessories are stored and tagged but do not participate in version 1 combinations. The missing-item tip counts possible combinations, including optional outerwear, without judging their quality. Exhaustive ranking is designed for small wardrobes. Browser storage can be cleared or evicted, so export backups regularly. Import replaces the wardrobe after confirmation. Installation behavior varies by browser.
-
-## Source map
-
-- index.html and style.css: responsive screens and display
-- app.js: local data, sample clothes, crop, wardrobe, scoring, feedback and backups
-- manifest.webmanifest, icons and sw.js: installation and offline app cache
-
-To publish changes, update the cache version in sw.js so installed clients receive the new app files.
+The preview does not require an AI service. GitHub Pages publication is a separate step. For updates to an existing deployment, change the cache version in sw.js.
