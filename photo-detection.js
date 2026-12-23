@@ -79,39 +79,8 @@ function refineClothingMask(mask,w,h) {
   }
   return after>=before*.7?inner:clean;
 }
-// Convert sRGB to CIE Lab so nearby shades are grouped perceptually.
-function colorLab(r,g,b) {
-  const linear=v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4};
-  r=linear(r);g=linear(g);b=linear(b);
-  const f=v=>v>216/24389?Math.cbrt(v):(24389/27*v+16)/116;
-  const x=f((.4124564*r+.3575761*g+.1804375*b)/.95047);
-  const y=f(.2126729*r+.7151522*g+.072175*b);
-  const z=f((.0193339*r+.119192*g+.9503041*b)/1.08883);
-  return [116*y-16,500*(x-y),200*(y-z)];
-}
 function clothingColors(pixels,mask) {
-  const bins=new Map(),width=pixels.width,data=pixels.data;
-  for(let y=0;y<pixels.height;y+=2)for(let x=0;x<width;x+=2){
-    const p=y*width+x,i=p*4;if(!mask[p]||data[i+3]<128)continue;
-    const r=data[i],g=data[i+1],b=data[i+2],key=(r>>4)+','+(g>>4)+','+(b>>4);
-    const bin=bins.get(key)||[0,0,0,0];bin[0]++;bin[1]+=r;bin[2]+=g;bin[3]+=b;bins.set(key,bin);
-  }
-  const ranked=[...bins.values()].sort((a,b)=>b[0]-a[0]);
-  const total=ranked.reduce((n,b)=>n+b[0],0),clusters=[];
-  for(const [count,r,g,b] of ranked.slice(0,96)){
-    if(count<Math.max(2,total*.002))continue;
-    const color=[r/count,g/count,b/count],lab=colorLab(...color);
-    const close=clusters.find(c=>{
-      const d=Math.hypot(...c.lab.map((v,i)=>v-lab[i]));
-      const neutral=Math.hypot(c.lab[1],c.lab[2])<12&&Math.hypot(lab[1],lab[2])<12;
-      return d<(neutral?24:16);
-    });
-    if(close){const sum=close.count+count;close.rgb=close.rgb.map((v,i)=>(v*close.count+color[i]*count)/sum);
-      close.lab=colorLab(...close.rgb);close.count=sum}
-    else clusters.push({count,rgb:color,lab});
-  }
-  return clusters.sort((a,b)=>b.count-a.count).filter(c=>c.count>=Math.max(2,total*.035)).slice(0,4)
-    .map(c=>'#'+c.rgb.map(v=>Math.round(v).toString(16).padStart(2,'0')).join(''));
+  return samplePalette(pixels.data,pixels.width,pixels.height,{mask,limit:4,step:2,preferChroma:true});
 }
 function mountPhotoCheck(body) {
   body.innerHTML='<section class="panel"><h2>Outfit photo</h2><label for="outfitPhoto">Take or choose one photo</label><input id="outfitPhoto" type="file" accept="image/*"><p class="muted">Your photo stays on this device and is not saved.</p><p id="detectorStatus" class="muted" role="status">Loading clothing detector…</p><p id="offlineNotice" class="muted" hidden>Offline detector storage is unavailable. Manual selection remains available offline.</p><canvas id="photoCanvas" width="320" height="400" hidden></canvas><div id="photoControls" hidden><p class="muted">If several people are visible, choose your own clothing or use a cropped photo.</p><div class="photopalette" id="tapColors"></div><label class="photo-confirm" id="confirmWrap" hidden><input type="checkbox" id="confirmClothes"> I’ve checked that the highlight shows only my clothing</label><div class="photo-actions"><button type="button" class="secondary" id="fixSelection">Fix selection</button><button type="button" class="secondary" id="choosePerson">Select my clothing</button><button type="button" class="secondary" id="resetSelection" hidden>Start selection again</button></div><button id="checkPhoto" disabled>Check photo</button></div><div id="checkResult" role="status"></div></section>';
@@ -126,7 +95,7 @@ function mountPhotoCheck(body) {
   function startWorker(){
     if(!window.Worker||!window.createImageBitmap){fallback('Automatic detection is unavailable.');return}
     try{
-      worker=new Worker('./vision-worker.js?v=24');model='loading';
+      worker=new Worker('./vision-worker.js?v=25');model='loading';
       timer=setTimeout(()=>fallback('The detector took too long to load.'),60000);
       worker.onerror=()=>fallback('The clothing detector could not start.');
       worker.onmessage=({data})=>{

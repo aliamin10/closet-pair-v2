@@ -11,11 +11,22 @@ function save(){return new Promise((resolve,reject)=>{let t=db.transaction('stat
 function rgb(hex){return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16))}
 function hsv(hex){let [r,g,b]=rgb(hex).map(x=>x/255),max=Math.max(r,g,b),min=Math.min(r,g,b),d=max-min,h=d===0?0:max===r?((g-b)/d)%6:max===g?(b-r)/d+2:(r-g)/d+4;return [(h*60+360)%360,max?d/max:0,max]}
 function isWarmNeutral(h,s,v){return h>=20&&h<=70&&s>=.12&&s<=.45&&v>.55}
-function family(hex){let [h,s,v]=hsv(hex);if(s<.12||v<.16||isWarmNeutral(h,s,v)||s<.18&&!(h>=20&&h<=70))return 'neutral';return h<18||h>=345?'red':h<48?'orange':h<70?'yellow':h<165?'green':h<200?'teal':h<255?'blue':h<290?'purple':'pink'}
-function colorName(hex){let [h,s,v]=hsv(hex),f=family(hex);
-if(isWarmNeutral(h,s,v)){if(v>=.9)return 'cream';if(h>=48)return 'khaki';return v>=.79?'beige':'tan'}
-if(f==='neutral')return v<.22?'charcoal black':v>.88?'off white':v>.6?'light gray':'gray';
-if(f==='blue'&&v<.55)return 'navy blue';if(f==='green'&&h<95)return 'olive green';if(f==='orange'&&v<.62)return 'brown';return (v<.5?'dark ':s<.4?'muted ':'')+f}
+function family(hex){
+  let [h,s,v]=hsv(hex),[r,g,b]=rgb(hex),hi=Math.max(r,g,b),chroma=hi-Math.min(r,g,b);
+  // Dark dyed fabric can retain meaningful hue even below 16% brightness.
+  const darkChroma=v<.22&&hi>=20&&chroma>=6&&s>=.16;
+  if((v<.16&&!darkChroma)||s<.12||isWarmNeutral(h,s,v)||(s<.18&&!darkChroma&&!(h>=20&&h<=70)))return 'neutral';
+  return h<18||h>=345?'red':h<48?'orange':h<70?'yellow':h<165?'green':h<200?'teal':h<255?'blue':h<290?'purple':'pink';
+}
+function colorName(hex){
+  let [h,s,v]=hsv(hex),f=family(hex);
+  if(isWarmNeutral(h,s,v)){if(v>=.9)return 'cream';if(h>=48)return 'khaki';return v>=.79?'beige':'tan'}
+  if(f==='neutral')return v<.22?'charcoal black':v>.88?'off white':v>.6?'light gray':'gray';
+  if(f==='blue'&&v<.55)return 'navy blue';
+  if(f==='green'&&h<95)return v<.5?'dark olive green':'olive green';
+  if(f==='orange'&&v<.62)return 'brown';
+  return (v<.5?'dark ':s<.4?'muted ':'')+f;
+}
 function samplePhoto(cat,hex,pattern){let c=document.createElement('canvas');c.width=c.height=320;let x=c.getContext('2d');x.fillStyle='#e9e2d6';x.fillRect(0,0,320,320);x.fillStyle=hex;x.strokeStyle='#38303b55';x.lineWidth=3;x.beginPath();
 let paths={top:[[105,58],[65,73],[30,125],[73,150],[92,125],[92,265],[228,265],[228,125],[247,150],[290,125],[255,73],[215,58],[185,78],[135,78]],bottom:[[101,37],[219,37],[237,279],[174,279],[160,144],[146,279],[83,279]],shoes:[[42,172],[91,151],[130,176],[201,192],[263,205],[278,238],[37,238]],outerwear:[[105,48],[55,77],[30,250],[76,260],[98,140],[94,275],[226,275],[222,140],[244,260],[290,250],[265,77],[215,48],[160,80]],accessory:[[95,90],[225,90],[245,240],[75,240]]};paths[cat].forEach(([a,b],i)=>i?x.lineTo(a,b):x.moveTo(a,b));x.closePath();x.fill();x.stroke();x.save();x.clip();if(pattern!=='solid'){x.strokeStyle='#ffffff65';x.lineWidth=pattern==='striped'?9:4;for(let i=-320;i<640;i+=24){x.beginPath();x.moveTo(i,0);x.lineTo(i+(pattern==='striped'?0:320),320);x.stroke()}}x.restore();return c.toDataURL('image/jpeg',.85)}
 function samples(){return [['top','#263957','solid','smart casual'],['top','#d99a6c','striped','casual'],['top','#e6e0d2','solid','formal'],['bottom','#535c39','solid','casual'],['bottom','#33343b','solid','formal'],['shoes','#70452f','solid','smart casual'],['shoes','#ece6d9','solid','casual'],['outerwear','#805da1','solid','smart casual']].map(([category,color,pattern,formality])=>({id:uid(),name:'Sample '+category,color,category,pattern,formality,photo:samplePhoto(category,color,pattern)}))}
@@ -68,16 +79,20 @@ for(let x=0;x<w;x++){visit(x);visit((h-1)*w+x)}for(let y=0;y<h;y++){visit(y*w);v
 while(head<tail){let n=queue[head++],x=n%w;if(x>0)visit(n-1);if(x<w-1)visit(n+1);visit(n-w);visit(n+w)}
 ctx.putImageData(im,0,0)
 }
-// Sample only visible pixels in the central crop.
-function detect(c){let d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,bins={};
-let left=Math.floor(c.width*.2),right=Math.ceil(c.width*.8),top=Math.floor(c.height*.2),bottom=Math.ceil(c.height*.8);
-for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){let i=(y*c.width+x)*4;if(d[i+3]<128)continue;let [r,g,b]=[d[i],d[i+1],d[i+2]],k=[r,g,b].map(v=>Math.floor(v/32)).join(',');bins[k]??=[0,0,0,0];let a=bins[k];a[0]++;a[1]+=r;a[2]+=g;a[3]+=b}
-let a=Object.values(bins).sort((a,b)=>b[0]-a[0])[0];return a?'#'+a.slice(1).map(v=>Math.round(v/a[0]).toString(16).padStart(2,'0')).join(''):null}
-function pickPhotoColor(img,clientX,clientY){
-let rect=img.getBoundingClientRect();if(!img.complete||!img.naturalWidth||!rect.width||!rect.height)return null;
-let x=Math.max(0,Math.min(img.naturalWidth-1,Math.floor((clientX-rect.left)*img.naturalWidth/rect.width))),y=Math.max(0,Math.min(img.naturalHeight-1,Math.floor((clientY-rect.top)*img.naturalHeight/rect.height)));
-let c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;let ctx=c.getContext('2d');ctx.drawImage(img,0,0);let d=ctx.getImageData(x,y,1,1).data;return d[3]<128?null:'#'+[d[0],d[1],d[2]].map(v=>v.toString(16).padStart(2,'0')).join('')
+// Sample visible pixels in the central crop using the same color grouping as Photo Check.
+function detect(c){
+  const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+  return samplePalette(d,c.width,c.height,{bounds:[.2,.2,.8,.8],limit:1,step:2,preferChroma:true})[0]||null;
 }
+function pickPhotoColor(img,clientX,clientY){
+  let rect=img.getBoundingClientRect();if(!img.complete||!img.naturalWidth||!rect.width||!rect.height)return null;
+  let x=Math.max(0,Math.min(img.naturalWidth-1,Math.floor((clientX-rect.left)*img.naturalWidth/rect.width)));
+  let y=Math.max(0,Math.min(img.naturalHeight-1,Math.floor((clientY-rect.top)*img.naturalHeight/rect.height)));
+  let c=document.createElement('canvas');c.width=c.height=9;let ctx=c.getContext('2d');
+  ctx.drawImage(img,x-4,y-4,9,9,0,0,9,9);
+  return samplePalette(ctx.getImageData(0,0,9,9).data,9,9,{limit:1,step:1,preferChroma:true})[0]||null;
+}
+
 function wardrobe(){
 main.innerHTML='<div class="sectionhead">'+heading('Your collection','Closet')+'<button onclick="startAdd()">＋ Add</button></div><label for="search">Search your closet</label><input id="search" type="search" placeholder="Name, color or style" value="'+esc(searchTerm)+'"><div class="filters"><select id="catF" aria-label="Filter by category"><option value="">All categories</option>'+opts(cats,catFilter)+'</select><select id="colF" aria-label="Filter by color"><option value="">All colors</option>'+opts(['neutral','red','orange','yellow','green','teal','blue','purple','pink'],colorFilter)+'</select></div><div id="cards" class="grid"></div>';
 $('#search').oninput=e=>{searchTerm=e.target.value;cards()};$('#catF').value=catFilter;$('#colF').value=colorFilter;$('#catF').onchange=e=>{catFilter=e.target.value;cards()};$('#colF').onchange=e=>{colorFilter=e.target.value;cards()};cards()}
@@ -117,9 +132,11 @@ if(!items.length)body.insertAdjacentHTML('beforeend','<div class="actions emptyA
 }
 // Dominant color in a small square around the tapped spot.
 function spotColor(canvas,x,y){
-let left=Math.max(0,Math.min(canvas.width-9,x-4)),top=Math.max(0,Math.min(canvas.height-9,y-4)),d=canvas.getContext('2d').getImageData(left,top,9,9).data,bins={};
-for(let k=0;k<d.length;k+=4){if(d[k+3]<128)continue;let v=[d[k],d[k+1],d[k+2]],b=bins[v.map(n=>n>>5).join(',')]??=[0,0,0,0];b[0]++;v.forEach((n,i)=>b[i+1]+=n)}
-let a=Object.values(bins).sort((a,b)=>b[0]-a[0])[0];return a?'#'+a.slice(1).map(v=>Math.round(v/a[0]).toString(16).padStart(2,'0')).join(''):null}
+  const left=Math.max(0,Math.min(canvas.width-9,x-4)),top=Math.max(0,Math.min(canvas.height-9,y-4));
+  const d=canvas.getContext('2d').getImageData(left,top,9,9).data;
+  return samplePalette(d,9,9,{limit:1,step:1,preferChroma:true})[0]||null;
+}
+
 function showCheckResult(list,photo){
 let r=score(list,{photo}),{first,second,change,details}=r;
 $('#checkResult').innerHTML='<section class="matchresult"><div class="checkPieces" aria-label="Selected pieces">'+(photo?'':list.slice(0,6).map((i,n)=>'<div class="checkPiece" style="--piece-start:'+((n-(Math.min(list.length,6)-1)/2)*18)+'px;--piece-delay:'+Math.min(n,5)*35+'ms"><img alt="'+esc(i.name)+'" src="'+i.photo+'"></div>').join('')+(list.length>6?'<span class="pieceMore">+'+(list.length-6)+'</span>':''))+'</div><div class="scoreSummary"><div class="checkRing" data-check-score="'+r.points+'"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ringTrack" cx="60" cy="60" r="51"/><circle class="ringProgress" cx="60" cy="60" r="51" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div aria-hidden="true"><strong class="ringNumber">'+r.points+'</strong><small>/100</small></div></div><div><div class="eyebrow">Match score</div><h2 class="srOnly">'+r.points+' out of 100</h2></div></div>'+(photo?'<div class="photopalette">'+list.map(i=>'<span><i class="swatch" style="background:'+i.color+'"></i>'+esc(colorName(i.color))+'</span>').join('')+'</div>':'')+'<ul><li>'+esc(first)+'</li><li>'+esc(second)+'</li></ul><details class="analysis-details"><summary>How this was scored</summary><dl>'+details.map(d=>'<div><dt>'+esc(d.label)+'</dt><dd>'+esc(d.text)+'</dd></div>').join('')+'</dl></details><p><strong>Suggested change</strong><br>'+esc(change)+'</p><p class="muted">'+(photo?'Only the reviewed or tapped clothing colors are scored. Lighting can affect the colors.':'This estimate uses color, pattern and formality. Personal taste and fit also matter.')+'</p>'+(photo?'':'<div class="actions">'+lookButton(list)+'</div>')+'</section>';
