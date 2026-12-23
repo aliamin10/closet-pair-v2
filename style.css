@@ -127,3 +127,11 @@ nav a.active{color:var(--accent)}
 .contrast .ringTrack{stroke:#666}.contrast .matchresult,.contrast .autoLook{border:2px solid #000}
 #checkResult{scroll-margin-top:12px}
 .pieceMore{font-size:13px;font-weight:700;color:var(--accent-dark);white-space:nowrap}
+
+/* Night lime */
+:root{--paper:#111114;--white:#1d1d22;--ink:#fff;--muted:#b4b4bd;--line:#35353d;--soft:#2a2a31;--accent:#c8ff3d;--accent-dark:#dcff85;--green:#c8ff3d;--on-accent:#111114;--shadow:0 6px 20px #0008;--shadow-small:0 2px 8px #0005;color-scheme:dark}
+h1,h2,h3,.brand{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-weight:800}
+button,.button,.matchitem.chosen::after{color:var(--on-accent)}
+.brandmark svg{fill:var(--on-accent)}
+#notice:not(:empty){background:var(--accent);color:var(--on-accent);font-weight:650}
+.contrast{--on-accent:#fff;--green:#105248;color-scheme:light}
