@@ -149,3 +149,21 @@ button,.button,.matchitem.chosen::after{color:var(--on-accent)}
 
 .photo-confirm{display:flex;align-items:flex-start;gap:9px;margin:12px 0;font-size:.92rem}
 #confirmWrap[hidden]{display:none!important}
+
+/* Clear, quiet hierarchy for the analysis and photo review. */
+.analysis-details{border:1px solid var(--line);border-radius:15px;margin:16px 0;padding:12px 15px;background:var(--white)}
+.analysis-details summary{cursor:pointer;font-weight:700;color:var(--accent-dark);min-height:32px}
+.analysis-details dl{margin:8px 0 0}
+.analysis-details dl>div{padding:10px 0;border-top:1px solid var(--line)}
+.analysis-details dt{font-weight:700}
+.analysis-details dd{margin:3px 0 0;color:var(--muted);font-size:.92rem}
+#photoCanvas{border:1px solid var(--line);box-shadow:var(--shadow-small)}
+#photoControls{border-top:1px solid var(--line);padding-top:8px}
+.photo-confirm{align-items:center;min-height:44px}
+.photo-confirm input{width:20px;height:20px;flex:none}
+#checkResult .matchresult{position:relative;overflow:hidden}
+#checkResult .matchresult::before{content:"";display:block;height:3px;border-radius:9px;background:var(--accent);margin-bottom:12px}
+@media (prefers-reduced-motion:no-preference){
+  body:not(.reduce-motion) #checkResult .matchresult{animation:result-arrive .28s ease-out}
+  @keyframes result-arrive{from{opacity:.5;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+}

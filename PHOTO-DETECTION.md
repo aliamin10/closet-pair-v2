@@ -1,5 +1,7 @@
 # Photo detection in v22
 
+This describes the original detector release. Version 23 adds mask cleanup and perceptual color grouping. See V23-NOTES.md for current results.
+
 ## Use
 
 Open Check, then Take or choose a photo. Wait for the clothing detector to load, choose a photo and review the highlighted clothing. Confirm that the highlight shows only your clothing, then check the photo. Use Select my clothing to tap your side when a split is detected, or drag a box around your clothing. Fix selection lets you tap two to four clothing spots manually. The check uses the existing photo score and up to four colors.

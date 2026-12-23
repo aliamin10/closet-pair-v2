@@ -58,24 +58,58 @@ function maskInRect(mask, width, height, rect) {
   for(let y=y0;y<y1;y++)out.set(mask.subarray(y*width+x0,y*width+x1),y*width+x0);
   return out;
 }
-function clothingColors(pixels, mask) {
-  const bins=new Map();
-  // Sample every other pixel in both axes. Mask is in the same coordinate space.
-  const width=pixels.width, data=pixels.data;
-  for(let y=0;y<pixels.height;y+=2) for(let x=0;x<width;x+=2){
-    const p=y*width+x, i=p*4;
-    if(!mask[p]||data[i+3]<128)continue;
-    const r=data[i],g=data[i+1],b=data[i+2],key=(r>>5)+','+(g>>5)+','+(b>>5);
+// Remove tiny isolated islands and sample away from uncertain mask edges.
+function refineClothingMask(mask,w,h) {
+  const seen=new Uint8Array(mask.length),queue=new Int32Array(mask.length),clean=new Uint8Array(mask.length);
+  const minimum=Math.max(8,Math.round(mask.length*.00025));
+  for(let start=0;start<mask.length;start++){
+    if(!mask[start]||seen[start])continue;
+    let head=0,tail=1;queue[0]=start;seen[start]=1;
+    while(head<tail){
+      const p=queue[head++],x=p%w,y=Math.floor(p/w);
+      const visit=q=>{if(mask[q]&&!seen[q]){seen[q]=1;queue[tail++]=q}};
+      if(x>0)visit(p-1);if(x+1<w)visit(p+1);if(y>0)visit(p-w);if(y+1<h)visit(p+w);
+    }
+    if(tail>=minimum)for(let i=0;i<tail;i++)clean[queue[i]]=1;
+  }
+  const inner=new Uint8Array(mask.length);let before=0,after=0;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const p=y*w+x;if(!clean[p])continue;before++;
+    if(x>0&&x+1<w&&y>0&&y+1<h&&clean[p-1]&&clean[p+1]&&clean[p-w]&&clean[p+w]){inner[p]=1;after++}
+  }
+  return after>=before*.7?inner:clean;
+}
+// Convert sRGB to CIE Lab so nearby shades are grouped perceptually.
+function colorLab(r,g,b) {
+  const linear=v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4};
+  r=linear(r);g=linear(g);b=linear(b);
+  const f=v=>v>216/24389?Math.cbrt(v):(24389/27*v+16)/116;
+  const x=f((.4124564*r+.3575761*g+.1804375*b)/.95047);
+  const y=f(.2126729*r+.7151522*g+.072175*b);
+  const z=f((.0193339*r+.119192*g+.9503041*b)/1.08883);
+  return [116*y-16,500*(x-y),200*(y-z)];
+}
+function clothingColors(pixels,mask) {
+  const bins=new Map(),width=pixels.width,data=pixels.data;
+  for(let y=0;y<pixels.height;y+=2)for(let x=0;x<width;x+=2){
+    const p=y*width+x,i=p*4;if(!mask[p]||data[i+3]<128)continue;
+    const r=data[i],g=data[i+1],b=data[i+2],key=(r>>4)+','+(g>>4)+','+(b>>4);
     const bin=bins.get(key)||[0,0,0,0];bin[0]++;bin[1]+=r;bin[2]+=g;bin[3]+=b;bins.set(key,bin);
   }
-  const clusters=[];
-  for(const [count,r,g,b] of [...bins.values()].sort((a,b)=>b[0]-a[0])){
-    const color=[r/count,g/count,b/count];
-    const close=clusters.find(c=>c.rgb.reduce((n,v,i)=>n+(v-color[i])**2,0)<58**2);
-    if(close){const sum=close.count+count;close.rgb=close.rgb.map((v,i)=>(v*close.count+color[i]*count)/sum);close.count=sum}
-    else clusters.push({count,rgb:color});
+  const ranked=[...bins.values()].sort((a,b)=>b[0]-a[0]);
+  const total=ranked.reduce((n,b)=>n+b[0],0),clusters=[];
+  for(const [count,r,g,b] of ranked.slice(0,96)){
+    if(count<Math.max(2,total*.002))continue;
+    const color=[r/count,g/count,b/count],lab=colorLab(...color);
+    const close=clusters.find(c=>{
+      const d=Math.hypot(...c.lab.map((v,i)=>v-lab[i]));
+      const neutral=Math.hypot(c.lab[1],c.lab[2])<12&&Math.hypot(lab[1],lab[2])<12;
+      return d<(neutral?24:16);
+    });
+    if(close){const sum=close.count+count;close.rgb=close.rgb.map((v,i)=>(v*close.count+color[i]*count)/sum);
+      close.lab=colorLab(...close.rgb);close.count=sum}
+    else clusters.push({count,rgb:color,lab});
   }
-  const total=clusters.reduce((n,c)=>n+c.count,0);
   return clusters.sort((a,b)=>b.count-a.count).filter(c=>c.count>=Math.max(2,total*.035)).slice(0,4)
     .map(c=>'#'+c.rgb.map(v=>Math.round(v).toString(16).padStart(2,'0')).join(''));
 }
@@ -92,7 +126,7 @@ function mountPhotoCheck(body) {
   function startWorker(){
     if(!window.Worker||!window.createImageBitmap){fallback('Automatic detection is unavailable.');return}
     try{
-      worker=new Worker('./vision-worker.js?v=22');model='loading';
+      worker=new Worker('./vision-worker.js?v=23');model='loading';
       timer=setTimeout(()=>fallback('The detector took too long to load.'),60000);
       worker.onerror=()=>fallback('The clothing detector could not start.');
       worker.onmessage=({data})=>{
@@ -103,7 +137,7 @@ function mountPhotoCheck(body) {
         if(mode!=='auto')return;
         if(data.ms>2500){fallback('Detection is too slow on this device.');return}
         try{
-          mask=fullMask=clothingMaskAtSize(data.labels,data.width,data.height,base.width,base.height);
+          mask=fullMask=refineClothingMask(clothingMaskAtSize(data.labels,data.width,data.height,base.width,base.height),base.width,base.height);
           if(maskCoverage(mask)<.015){fallback('Very little clothing was detected.');return}
           split=possiblePeopleSplit(mask,base.width,base.height);
           if(split||possibleMultipleFaces(data.labels,data.width,data.height)){mode='person';rect=null;colors=[];statusText(split?'Possible multiple people. Tap your side or drag a box around your clothing.':'Possible multiple people. Drag a box around your clothing.');paint()}
