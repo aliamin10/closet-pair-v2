@@ -1,10 +1,10 @@
-# Closet Pair v20
+# Closet Pair v22
 
 A phone-first, offline wardrobe and outfit checker.
 
-Version 20 removes the outside inspiration links. Version 19 added a first-time guide, privacy note and backup reminder (onboarding.js). Version 18 added the dark Night lime theme and matching icons. Version 17 leaves a plain background out of photo checks. Version 16 refreshed the teal visual theme and app icons. Check scores count up in a 650 ms ring, selected photos slide together, and saving gives a small bounce. The app and device reduced-motion preferences disable these effects.
+Version 22 detects clothing in outfit photos on-device and lets you review the highlight before scoring. Version 21 scored outfit photos from spots you tapped on your clothes. Version 20 removed the outside inspiration links. Version 19 added a first-time guide, privacy note and backup reminder (onboarding.js). Version 18 added the dark Night lime theme and matching icons. Version 17 leaves a plain background out of photo checks. Version 16 refreshed the teal visual theme and app icons. Check scores count up in a 650 ms ring, selected photos slide together, and saving gives a small bounce. The app and device reduced-motion preferences disable these effects.
 
-- **Check** opens first. Tap **Auto-match my closet** to get up to three suggestions from saved pieces. The app offers partial pairings when a complete outfit is unavailable. Select two or more closet pieces or choose an outfit photo for one score, two reasons and a suggested change. Unreadable photos receive no score.
+- **Check** opens first. Tap **Auto-match my closet** to get up to three suggestions from saved pieces. The app offers partial pairings when a complete outfit is unavailable. Select two or more closet pieces or choose an outfit photo for one score, two reasons and a suggested change. Photo checks use the detected clothing highlight or manual spots.
 - Check results and automatic suggestions can be saved directly. Saved looks include partial pairings and accessories.
 - **Closet** contains search, filters, editing and Add.
 - **Outfits** contains Top picks and Saved, with swap, wear, save and dislike actions.
@@ -13,7 +13,7 @@ Version 20 removes the outside inspiration links. Version 19 added a first-time 
 
 Auto-match keeps a bounded set of candidates and yields between batches. Suggestions are approximate and may omit a higher-scoring combination.
 
-The existing IndexedDB database and backup format are unchanged. Photos are processed locally. Photo checks estimate colors from the center of the image and cannot reliably judge fit or style. Lighting and backgrounds can affect the result.
+The existing IndexedDB database and backup format are unchanged. Photos are processed locally. Photo checks estimate colors from the clothing mask or manual spots and cannot reliably judge fit or style. Lighting and backgrounds can affect the result.
 
 ## Run locally
 
@@ -23,4 +23,4 @@ Serve this folder with a static web server and open its local address. For examp
 
 Copy the contents of this folder to the publishing directory of your GitHub Pages or Cloudflare Pages site. Open the HTTPS address once to prepare offline use. If an older version appears, close and reopen the app after the update finishes.
 
-No libraries or external services are required.
+The bundled MediaPipe library and model require no external services. Keep the entire vendor folder when deploying. See PHOTO-DETECTION.md for size, offline behavior and test results.

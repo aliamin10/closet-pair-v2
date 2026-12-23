@@ -1,0 +1,12 @@
+MediaPipe Tasks Vision 0.10.21
+Copyright The MediaPipe Authors.
+Distributed under the Apache License, Version 2.0.
+Source package: https://registry.npmjs.org/@mediapipe/tasks-vision/-/tasks-vision-0.10.21.tgz
+
+SelfieMulticlass 256x256 float32, version 1
+Google MediaPipe model, Apache-2.0 per the linked model card.
+Model: https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite
+Model card: https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Multiclass
+SHA-256: c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0
+
+See LICENSE-APACHE-2.0.txt. The SDK and model are bundled unchanged.
