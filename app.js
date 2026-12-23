@@ -122,8 +122,12 @@ if(!items.length)body.insertAdjacentHTML('beforeend','<div class="actions emptyA
 }
 function photoColors(canvas){
 let w=canvas.width,h=canvas.height,d=canvas.getContext('2d').getImageData(0,0,w,h).data,bins={},count=0,sum=[0,0,0],sq=[0,0,0];
-for(let y=Math.floor(h*.12);y<h*.9;y+=3)for(let x=Math.floor(w*.23);x<w*.77;x+=3){let k=(y*w+x)*4;if(d[k+3]<128)continue;let vals=[d[k],d[k+1],d[k+2]],key=vals.map(v=>Math.floor(v/32)).join(',');let bin=bins[key]??=[0,0,0,0];bin[0]++;count++;vals.forEach((v,i)=>{bin[i+1]+=v;sum[i]+=v;sq[i]+=v*v})}
+// Leave the wall out of the colors: drop edge-connected pixels that match the corners.
+let copy=document.createElement('canvas');copy.width=w;copy.height=h;copy.getContext('2d').drawImage(canvas,0,0);removeBackground(copy);
+let cut=copy.getContext('2d').getImageData(0,0,w,h).data,total=0,kept=0;
+for(let y=Math.floor(h*.12);y<h*.9;y+=3)for(let x=Math.floor(w*.23);x<w*.77;x+=3){let k=(y*w+x)*4;if(d[k+3]<128)continue;let vals=[d[k],d[k+1],d[k+2]],key=vals.map(v=>Math.floor(v/32)).join(',');count++;vals.forEach((v,i)=>{sum[i]+=v;sq[i]+=v*v});total++;if(cut[k+3]<128)continue;kept++;let bin=bins[key]??=[0,0,0,0];bin[0]++;vals.forEach((v,i)=>bin[i+1]+=v)}
 if(count<20||sq.reduce((n,v,i)=>n+v/count-(sum[i]/count)**2,0)<45)return [];
+if(kept<total*.08){bins={};for(let y=Math.floor(h*.12);y<h*.9;y+=3)for(let x=Math.floor(w*.23);x<w*.77;x+=3){let k=(y*w+x)*4;if(d[k+3]<128)continue;let vals=[d[k],d[k+1],d[k+2]],bin=bins[vals.map(v=>Math.floor(v/32)).join(',')]??=[0,0,0,0];bin[0]++;vals.forEach((v,i)=>bin[i+1]+=v)}}
 let colors=[];for(let bin of Object.values(bins).sort((a,b)=>b[0]-a[0])){let c='#'+bin.slice(1).map(v=>Math.round(v/bin[0]).toString(16).padStart(2,'0')).join('');if(colors.every(p=>rgb(p).reduce((n,v,i)=>n+(v-rgb(c)[i])**2,0)>55**2))colors.push(c);if(colors.length===4)break}return colors
 }
 function showCheckResult(list,photo){

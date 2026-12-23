@@ -1,8 +1,8 @@
-# Closet Pair v16
+# Closet Pair v17
 
 A phone-first, offline wardrobe and outfit checker.
 
-Version 16 refreshes the teal visual theme and app icons. Check scores count up in a 650 ms ring, selected photos slide together, and saving gives a small bounce. The app and device reduced-motion preferences disable these effects.
+Version 17 leaves a plain background out of photo checks. Version 16 refreshed the teal visual theme and app icons. Check scores count up in a 650 ms ring, selected photos slide together, and saving gives a small bounce. The app and device reduced-motion preferences disable these effects.
 
 - **Check** opens first. Tap **Auto-match my closet** to get up to three suggestions from saved pieces. The app offers partial pairings when a complete outfit is unavailable. Select two or more closet pieces or choose an outfit photo for one score, two reasons and a suggested change. Unreadable photos receive no score.
 - Check results and automatic suggestions can be saved directly. Saved looks include partial pairings and accessories.
