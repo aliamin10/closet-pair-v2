@@ -135,3 +135,4 @@ button,.button,.matchitem.chosen::after{color:var(--on-accent)}
 .brandmark svg{fill:var(--on-accent)}
 #notice:not(:empty){background:var(--accent);color:var(--on-accent);font-weight:650}
 .contrast{--on-accent:#fff;--green:#105248;color-scheme:light}
+.notecard{margin:14px 0}.notecard progress{width:100%;height:10px;accent-color:var(--accent)}
