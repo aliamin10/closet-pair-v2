@@ -1,7 +1,7 @@
 const PREFIX='closet-pair-'+self.registration.scope+'-';
-const CACHE=PREFIX+'v23';
+const CACHE=PREFIX+'v24';
 const VISION=PREFIX+'vision-0.10.21-multiclass-1';
-const FILES=['./','./index.html','./style.css?v=23','./look-analysis.js?v=23','./app.js?v=23','./studio.js?v=23','./features.js?v=23','./motion.js?v=23','./onboarding.js?v=23','./photo-detection.js?v=23','./vision-worker.js?v=23','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const FILES=['./','./index.html','./style.css?v=24','./look-analysis.js?v=24','./app.js?v=24','./studio.js?v=24','./features.js?v=24','./motion.js?v=24','./onboarding.js?v=24','./photo-detection.js?v=24','./vision-worker.js?v=24','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 const VISION_URL=new URL('./vendor/',self.registration.scope).href;
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE&&k!==VISION).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));

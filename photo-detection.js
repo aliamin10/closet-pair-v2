@@ -126,7 +126,7 @@ function mountPhotoCheck(body) {
   function startWorker(){
     if(!window.Worker||!window.createImageBitmap){fallback('Automatic detection is unavailable.');return}
     try{
-      worker=new Worker('./vision-worker.js?v=23');model='loading';
+      worker=new Worker('./vision-worker.js?v=24');model='loading';
       timer=setTimeout(()=>fallback('The detector took too long to load.'),60000);
       worker.onerror=()=>fallback('The clothing detector could not start.');
       worker.onmessage=({data})=>{
@@ -135,7 +135,7 @@ function mountPhotoCheck(body) {
         if(data.type!=='mask'||data.id!==generation)return;
         clearTimeout(timer);busy=false;
         if(mode!=='auto')return;
-        if(data.ms>2500){fallback('Detection is too slow on this device.');return}
+        if(data.ms>12000){fallback('Detection is too slow on this device.');return}
         try{
           mask=fullMask=refineClothingMask(clothingMaskAtSize(data.labels,data.width,data.height,base.width,base.height),base.width,base.height);
           if(maskCoverage(mask)<.015){fallback('Very little clothing was detected.');return}
@@ -153,7 +153,7 @@ function mountPhotoCheck(body) {
   async function run(){
     if(!worker||model!=='ready'||!hasPhoto)return;
     const id=generation;busy=true;statusText('Detecting clothing on this device…');
-    timer=setTimeout(()=>fallback('Detection is too slow on this device.'),3000);
+    timer=setTimeout(()=>fallback('Detection is too slow on this device.'),15000);
     try{
       const bitmap=await createImageBitmap(base);
       if(id!==generation||!worker||mode!=='auto'){bitmap.close();return}
