@@ -93,12 +93,16 @@ else{
 body.innerHTML='<section class="panel"><div class="sectionhead"><h2>Choose pieces</h2><span class="score" id="selectedCount">0 selected</span></div><p class="muted">Pick two or more pieces, or let Closet Pair suggest a look.</p><button id="autoMatch">Auto-match my closet</button><div id="autoResults" aria-live="polite"></div><div class="matchgrid">'+items.map(i=>'<label class="matchitem"><input type="checkbox" value="'+i.id+'"><img alt="" src="'+i.photo+'"><strong>'+esc(i.name)+'</strong><span class="muted">'+esc(i.category)+' · '+colorName(i.color)+'</span></label>').join('')+'</div><div class="actions"><button id="tryMatch" disabled>Check match</button><button class="secondary" id="clearMatch">Clear</button></div><div id="checkResult" role="status"></div></section>';
 let boxes=[...document.querySelectorAll('.matchitem input')];
 function update(){let count=boxes.filter(b=>b.checked).length;$('#selectedCount').textContent=count+' selected';$('#tryMatch').disabled=count<2;$('#checkResult').innerHTML='';boxes.forEach(b=>b.closest('label').classList.toggle('chosen',b.checked))}
-$('#autoMatch').onclick=()=>{
-let suggestions=autoSuggestions(items);
-let result=$('#autoResults');
+$('#autoMatch').onclick=async()=>{
+let button=$('#autoMatch'),result=$('#autoResults');
+button.disabled=true;button.textContent='Finding matches…';result.innerHTML='<p>Finding matches…</p>';
+let suggestions;
+try{suggestions=await autoSuggestions(items)}finally{button.disabled=false;button.textContent='Auto-match my closet'}
+if(!result.isConnected)return;
 if(!suggestions.length){result.innerHTML='<p>Add at least two items to get a suggestion.</p>';return}
 let partial=!['top','bottom','shoes'].every(c=>items.some(i=>i.category===c));
-result.innerHTML='<section class="autoResults"><h2>Suggested matches</h2><p class="muted">'+(partial?'Partial pairings from your closet. Add a top, bottom and shoes for a complete look.':'Ranked from your saved pieces. Tap a look to see its reasons and suggested change.')+'</p>'+suggestions.map((r,n)=>'<article class="autoLook"><div class="sectionhead"><strong>Match '+(n+1)+'</strong><span class="score">'+r.points+'/100</span></div><div class="autoPieces">'+r.list.map(i=>'<div><img alt="" src="'+i.photo+'"><span>'+esc(i.name)+'</span><small>'+esc(colorName(i.color))+'</small></div>').join('')+'</div><button class="secondary" data-auto="'+n+'">Use this match</button></article>').join('')+'</section>';
+result.innerHTML='<section class="autoResults"><h2>Suggested matches</h2><p class="muted">'+(partial?'Partial pairings from your closet. Add a top, bottom and shoes for a complete look.':'Ranked from your saved pieces. Tap a look to see its reasons and suggested change.')+'</p>'+suggestions.map((r,n)=>'<article class="autoLook"><div class="sectionhead"><strong>Match '+(n+1)+'</strong><span class="score">'+r.points+'/100</span></div><div class="autoPieces">'+r.list.map(i=>'<div><img alt="" src="'+i.photo+'"><span>'+esc(i.name)+'</span><small>'+esc(colorName(i.color))+'</small></div>').join('')+'</div><div class="actions"><button class="secondary" data-auto="'+n+'">Use this match</button>'+lookButton(r.list)+'</div></article>').join('')+'</section>';
+wireLookButtons(result);
 result.querySelectorAll('[data-auto]').forEach(b=>b.onclick=()=>{
 let r=suggestions[Number(b.dataset.auto)],ids=new Set(r.list.map(i=>i.id));
 boxes.forEach(box=>box.checked=ids.has(box.value));update();showCheckResult(r.list,false);
@@ -129,7 +133,8 @@ for(let a=0;a<chrom.length;a++)for(let b=a+1;b<chrom.length;b++){let d=distance(
 let first=neutral?'Neutral tones help anchor the palette.':near?'Nearby hues create a cohesive palette.':opposite?'Opposite hues create contrast.':chrom.length===1?'One main hue keeps the palette focused.':'The hues create a varied palette.';
 let second=bright>2?'Several bright colors may compete.':clash?'Some hues may compete.':photo?'The sampled colors have limited competing hues.':list.filter(i=>i.pattern!=='solid').length>1?'Multiple patterns may compete.':new Set(list.map(i=>i.formality)).size===1?'The pieces share a formality level.':'The pieces vary in formality.';
 let change=bright>2||clash?'Try a neutral layer or accessory to balance the colors.':!photo&&new Set(list.map(i=>i.formality)).size>1?'Try a piece with a similar formality level.':'Try repeating one color in a small accessory.';
-$('#checkResult').innerHTML='<section class="matchresult"><div class="eyebrow">Match score</div><h2>'+r.points+'/100</h2>'+(photo?'<div class="photopalette">'+list.map(i=>'<span><i class="swatch" style="background:'+i.color+'"></i>'+esc(colorName(i.color))+'</span>').join('')+'</div>':'')+'<ul><li>'+esc(first)+'</li><li>'+esc(second)+'</li></ul><p><strong>Suggested change</strong><br>'+esc(change)+'</p><p class="muted">'+(photo?'Colors are sampled from the center. Lighting and background can affect the result.':'This estimate uses color, pattern and formality. Personal taste and fit also matter.')+'</p></section>'
+$('#checkResult').innerHTML='<section class="matchresult"><div class="eyebrow">Match score</div><h2>'+r.points+'/100</h2>'+(photo?'<div class="photopalette">'+list.map(i=>'<span><i class="swatch" style="background:'+i.color+'"></i>'+esc(colorName(i.color))+'</span>').join('')+'</div>':'')+'<ul><li>'+esc(first)+'</li><li>'+esc(second)+'</li></ul><p><strong>Suggested change</strong><br>'+esc(change)+'</p><p class="muted">'+(photo?'Colors are sampled from the center. Lighting and background can affect the result.':'This estimate uses color, pattern and formality. Personal taste and fit also matter.')+'</p>'+(photo?'':'<div class="actions">'+lookButton(list)+'</div>')+'</section>';
+wireLookButtons($('#checkResult'))
 }
 function distance(a,b){let d=Math.abs(a-b)%360;return Math.min(d,360-d)}
 function score(list,{photo=false}={}){let points=60,reasons=[],chrom=list.filter(i=>family(i.color)!=='neutral'),neutrals=list.length-chrom.length;if(neutrals){points+=Math.min(12,neutrals*4);reasons.push('Neutrals anchor the palette')}
@@ -139,51 +144,86 @@ if(!photo){let patterned=list.filter(i=>i.pattern!=='solid').length;if(patterned
 let levels=list.map(i=>forms.indexOf(i.formality));let spread=Math.max(...levels)-Math.min(...levels);points-=spread*7;if(!spread){points+=7;reasons.push('Formality matches')}
 if(preferredForm!=='any'&&levels.every(v=>v===forms.indexOf(preferredForm))){points+=5;reasons.push('Matches your preferred formality')}}
 let key=list.map(i=>i.id).sort().join('|');if(!photo)points-=Math.min(40,(dislikes[key]||0)*12);return {list,key,points:Math.max(0,Math.min(100,points)),why:[...new Set(reasons)].slice(0,2).join('. ')+'.'}}
-// Suggest complete looks when possible, with useful pairings for smaller closets.
-function autoSuggestions(collection){
-if(collection.length<2)return [];
+// Keep only a small beam of the best candidates at each category.
+const SEARCH_BEAM=32;
+function compareLooks(a,b){return b.points-a.points||(a.key<b.key?-1:a.key>b.key?1:0)}
+function itemSignature(i){return [i.category,i.color.toLowerCase(),i.pattern,i.formality,i.name].join(':')}
+function coreSignature(r){let core=r.list.filter(i=>!['outerwear','accessory'].includes(i.category));return (core.length?core:r.list).map(itemSignature).sort().join('|')}
+function retainLook(beam,r,limit,uniqueCore=false){
+let match=beam.findIndex(x=>x.key===r.key||(uniqueCore&&coreSignature(x)===coreSignature(r)));
+if(match>=0){if(compareLooks(r,beam[match])>=0)return;beam.splice(match,1)}
+if(beam.length===limit&&compareLooks(r,beam[beam.length-1])>=0)return;
+let lo=0,hi=beam.length;
+while(lo<hi){let mid=(lo+hi)>>>1;if(compareLooks(r,beam[mid])<0)hi=mid;else lo=mid+1}
+beam.splice(lo,0,r);if(beam.length>limit)beam.pop()
+}
+// Yield between stages so Auto-match can paint and remain responsive.
+function* searchLooks(collection,{completeOnly=false,accessories=true,limit=SEARCH_BEAM}={}){
 let groups=cats.map(c=>collection.filter(i=>i.category===c));
-let candidates=[];
-function add(list){candidates.push(score(list))}
-if(groups[0].length&&groups[1].length&&groups[2].length){
-for(let top of groups[0])for(let bottom of groups[1])for(let shoe of groups[2])
-for(let layer of [null,...groups[3]])for(let accessory of [null,...groups[4]]){
-let list=[top,bottom,shoe,layer,accessory].filter(Boolean);add(list)
+let complete=groups.slice(0,3).every(g=>g.length);
+if(completeOnly&&!complete)return [];
+let stages=complete?groups.slice(0,accessories?5:4).filter(g=>g.length):groups.filter(g=>g.length).slice(0,3);
+if(!stages.length)return [];
+let beam=[],work=0;
+for(let i of stages[0]){retainLook(beam,score([i]),limit);if(++work%128===0)yield}
+yield;
+if(stages.length===1){
+let pairs=[];
+for(let r of beam)for(let i of stages[0])if(i.id!==r.list[0].id){
+retainLook(pairs,score([...r.list,i]),limit);if(++work%128===0)yield
 }
-}else{
-let available=groups.filter(g=>g.length);
-if(available.length===1){
-let group=available[0];for(let a=0;a<group.length;a++)for(let b=a+1;b<group.length;b++)add([group[a],group[b]])
-}else{
-let size=Math.min(3,available.length);
-function visit(start,list){if(list.length===size){add(list);return}
-for(let g=start;g<available.length;g++)for(let item of available[g])visit(g+1,[...list,item])}
-visit(0,[])
+return pairs
 }
+for(let n=1;n<stages.length;n++){
+let optional=complete&&n>=3,next=optional?[...beam]:[];
+for(let r of beam)for(let i of stages[n]){
+retainLook(next,score([...r.list,i]),limit,optional);if(++work%128===0)yield
 }
-candidates.sort((a,b)=>b.points-a.points||a.key.localeCompare(b.key));
-// Treat visually equivalent pieces as one choice when diversifying suggestions.
-function signature(i){return [i.category,i.color.toLowerCase(),i.pattern,i.formality,i.name].join(':')}
-function coreKey(r){let core=r.list.filter(i=>!['outerwear','accessory'].includes(i.category));return (core.length?core:r.list).map(signature).sort().join('|')}
-let chosen=[],used=new Set();
-while(chosen.length<3&&candidates.length){
-let best=-1,bestValue=-Infinity;
-for(let n=0;n<candidates.length;n++){
-let r=candidates[n];
-let core=coreKey(r);
-if(used.has(core))continue;
-let overlap=chosen.reduce((sum,c)=>sum+r.list.filter(i=>c.list.some(x=>signature(x)===signature(i))).length,0);
-let value=r.points-overlap*3;
-if(value>bestValue){best=n;bestValue=value}
+beam=next;yield
 }
-if(best<0)break;
-let [r]=candidates.splice(best,1);
-used.add(coreKey(r));
-chosen.push(r)
+return beam
+}
+function runSearch(collection,options){let it=searchLooks(collection,options),step;do{step=it.next()}while(!step.done);return step.value}
+async function autoSuggestions(collection){
+if(collection.length<2)return [];
+let it=searchLooks(collection),step;
+do{step=it.next();if(!step.done)await new Promise(resolve=>setTimeout(resolve,0))}while(!step.done);
+let candidates=step.value,chosen=[],used=new Set();
+while(chosen.length<3){
+let best=null,bestValue=-Infinity;
+for(let r of candidates){
+let core=coreSignature(r);if(used.has(core))continue;
+let overlap=chosen.reduce((sum,c)=>sum+r.list.filter(i=>c.list.some(x=>itemSignature(x)===itemSignature(i))).length,0);
+let value=r.points-overlap*3;if(value>bestValue){best=r;bestValue=value}
+}
+if(!best)break;used.add(coreSignature(best));chosen.push(best)
 }
 return chosen
 }
-function combinations(collection){let groups=['top','bottom','shoes','outerwear'].map(c=>collection.filter(i=>i.category===c));let out=[];for(let a of groups[0])for(let b of groups[1])for(let c of groups[2]){out.push(score([a,b,c]));for(let d of groups[3])out.push(score([a,b,c,d]))}return out.sort((a,b)=>b.points-a.points||a.key.localeCompare(b.key))}
+function savedLooks(){
+let byId=new Map(items.map(i=>[i.id,i])),seen=new Set();
+return savedKeys.map(key=>{
+let ids=key.split('|');if(ids.length<2||new Set(ids).size!==ids.length)return null;
+let list=ids.map(id=>byId.get(id));if(list.some(i=>!i))return null;
+list.sort((a,b)=>cats.indexOf(a.category)-cats.indexOf(b.category)||a.id.localeCompare(b.id));
+let r=score(list);if(seen.has(r.key))return null;seen.add(r.key);return r
+}).filter(Boolean)
+}
+function lookButton(list){
+let key=list.map(i=>i.id).sort().join('|');
+return '<button class="secondary" data-save-key="'+esc(key)+'">'+(savedKeys.includes(key)?'Saved':'Save look')+'</button>'
+}
+function wireLookButtons(root){
+root.querySelectorAll('[data-save-key]').forEach(b=>b.onclick=async()=>{
+let key=b.dataset.saveKey;
+if(savedKeys.includes(key))savedKeys=savedKeys.filter(k=>k!==key);else savedKeys.push(key);
+await save();
+document.querySelectorAll('[data-save-key]').forEach(x=>{if(x.dataset.saveKey===key)x.textContent=savedKeys.includes(key)?'Saved':'Save look'});
+note(savedKeys.includes(key)?'Look saved':'Look removed')
+})
+}
+// Other views use the same bounded complete-look search.
+function combinations(collection){return runSearch(collection,{completeOnly:true,accessories:false})}
 let ranked=[];
 const inspiration=[
 {title:' Denim blue + beige',colors:['blue','neutral'],url:'https://unsplash.com/photos/woman-wearing-blue-denim-jacket-and-beige-pants-RQqqmNp4bDc',credit:'Allison Heine · Unsplash'},
@@ -197,14 +237,20 @@ return inspiration.map(x=>({...x,match:x.colors.filter(c=>palette.has(c)).length
 }
 function inspirationLink(list){let x=inspirationFor(list);return x?'<div class="inspiration"><div class="eyebrow">Real-world inspiration</div><a href="'+x.url+'" target="_blank" rel="noopener noreferrer">'+esc(x.title.trim())+' ↗</a><div class="muted">'+esc(x.credit)+' · Similar palette</div></div>':''}
 function outfits(){
-let all=combinations(items);
-ranked=outfitTab==='saved'?all.filter(r=>savedKeys.includes(r.key)):all.slice(0,10);
-main.innerHTML=heading('Color matching','Outfits')+'<div class="tabs"><button class="'+(outfitTab==='all'?'':'secondary')+'" onclick="setOutfitTab(\'all\')">Top picks</button><button class="'+(outfitTab==='saved'?'':'secondary')+'" onclick="setOutfitTab(\'saved\')">Saved ('+rankedSavedCount(all)+')</button></div><p class="muted">'+(outfitTab==='saved'?'Your bookmarked combinations.':'Ranked by color harmony and formality.')+'</p>'+
-(ranked.length?ranked.map((r,n)=>'<section class="panel outfit"><span class="score">'+r.points+'/100</span><h2>Look '+(n+1)+'</h2><div class="tiles">'+r.list.map(i=>'<div class="tile"><img alt="'+esc(i.name)+'" src="'+i.photo+'"><div class="muted">'+i.category+'</div></div>').join('')+'</div><p>'+esc(r.why==='.'?'Balanced starting combination.':r.why)+'</p>'+inspirationLink(r.list)+'<div class="actions"><button class="secondary" onclick="openSwap('+n+')">Swap a piece</button><button onclick="wear('+n+')">Wear today</button><button class="secondary" onclick="toggleSaved('+n+')">'+(savedKeys.includes(r.key)?'★ Saved':'☆ Save look')+'</button><button class="secondary" onclick="dislike('+n+')">Dislike</button></div></section>').join(''):'<section class="panel">'+(outfitTab==='saved'?'Save a look from Top picks to find it here.':'Add at least one top, bottom, and pair of shoes to see outfits.')+'</section>')+(outfitTab==='all'?missingTip():'')}
-function rankedSavedCount(all){return all.filter(r=>savedKeys.includes(r.key)).length}
+let saved=savedLooks();
+ranked=outfitTab==='saved'?saved:runSearch(items,{completeOnly:true,accessories:false}).slice(0,10);
+main.innerHTML=heading('Color matching','Outfits')+'<div class="tabs"><button class="'+(outfitTab==='all'?'':'secondary')+'" onclick="setOutfitTab(\'all\')">Top picks</button><button class="'+(outfitTab==='saved'?'':'secondary')+'" onclick="setOutfitTab(\'saved\')">Saved ('+saved.length+')</button></div><p class="muted">'+(outfitTab==='saved'?'Your bookmarked combinations.':'Ranked by color harmony and formality.')+'</p>'+
+(ranked.length?ranked.map((r,n)=>'<section class="panel outfit"><span class="score">'+r.points+'/100</span><h2>Look '+(n+1)+'</h2><div class="tiles">'+r.list.map(i=>'<div class="tile"><img alt="'+esc(i.name)+'" src="'+i.photo+'"><div class="muted">'+i.category+'</div></div>').join('')+'</div><p>'+esc(r.why==='.'?'Balanced starting combination.':r.why)+'</p>'+inspirationLink(r.list)+'<div class="actions"><button class="secondary" onclick="openSwap('+n+')">Swap a piece</button><button onclick="wear('+n+')">Wear today</button><button class="secondary" onclick="toggleSaved('+n+')">'+(savedKeys.includes(r.key)?'★ Saved':'☆ Save look')+'</button><button class="secondary" onclick="dislike('+n+')">Dislike</button></div></section>').join(''):'<section class="panel">'+(outfitTab==='saved'?'Save a look from Check or Top picks to find it here.':'Add at least one top, bottom, and pair of shoes to see outfits.')+'</section>')+(outfitTab==='all'?missingTip():'')}
+
 function setOutfitTab(tab){outfitTab=tab;outfits()}
 async function toggleSaved(n){let key=ranked[n].key;savedKeys=savedKeys.includes(key)?savedKeys.filter(k=>k!==key):[...savedKeys,key];await save();outfits();note(savedKeys.includes(key)?'Look saved':'Look removed')}
-function missingTip(){let base=combinations(items).length;let options=['top','bottom','shoes','outerwear'].map(category=>({category,gain:combinations([...items,{id:'hypothetical',category,color:'#777777',pattern:'solid',formality:'smart casual'}]).length-base})).sort((a,b)=>b.gain-a.gain);let best=options[0];return '<section class="hero"><div class="eyebrow">What’s missing</div><h2>Consider a neutral '+best.category+'</h2><p>It could add '+best.gain+' combinations using your current wardrobe. This estimate counts combinations, regardless of score.</p></section>'}
+function missingTip(){
+let counts=Object.fromEntries(cats.map(c=>[c,items.filter(i=>i.category===c).length]));
+function count(c){let v={...counts};v[c]++;return v.top*v.bottom*v.shoes*(1+v.outerwear)}
+let base=counts.top*counts.bottom*counts.shoes*(1+counts.outerwear);
+let best=['top','bottom','shoes','outerwear'].map(category=>({category,gain:count(category)-base})).sort((a,b)=>b.gain-a.gain)[0];
+return '<section class="hero"><div class="eyebrow">What’s missing</div><h2>Consider a neutral '+best.category+'</h2><p>It could add '+best.gain+' combinations using your current wardrobe. This estimate counts combinations, regardless of score.</p></section>'
+}
 async function dislike(n){let r=ranked[n];dislikes[r.key]=(dislikes[r.key]||0)+1;await save();outfits();note('Feedback saved')}
 async function wear(n){let r=ranked[n];wearHistory.unshift({key:r.key,date:new Date().toISOString(),names:r.list.map(i=>i.name)});wearHistory=wearHistory.slice(0,100);await save();note('Added to wear history')}
 function historyMarkup(){return wearHistory.length?wearHistory.map(h=>'<section class="panel historyrow"><div class="eyebrow">'+esc(new Date(h.date).toLocaleDateString())+'</div><p>'+esc(h.names.join(' · '))+'</p></section>').join(''):'<p class="muted">Tap Wear today on an outfit to start your journal.</p>'}

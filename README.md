@@ -1,12 +1,15 @@
-# Closet Pair v14
+# Closet Pair v15
 
 A phone-first, offline wardrobe and outfit checker.
 
 - **Check** opens first. Tap **Auto-match my closet** to get up to three suggestions from saved pieces. The app offers partial pairings when a complete outfit is unavailable. Select two or more closet pieces or choose an outfit photo for one score, two reasons and a suggested change. Unreadable photos receive no score.
+- Check results and automatic suggestions can be saved directly. Saved looks include partial pairings and accessories.
 - **Closet** contains search, filters, editing and Add.
 - **Outfits** contains Top picks and Saved, with swap, wear, save and dislike actions.
 - The header gear opens Settings, including wear history and JSON backup and restore.
 - Occasion planner and wardrobe insights are hidden. Their stored data remains in backups.
+
+Auto-match keeps a bounded set of candidates and yields between batches. Suggestions are approximate and may omit a higher-scoring combination.
 
 The existing IndexedDB database and backup format are unchanged. Photos are processed locally. Photo checks estimate colors from the center of the image and cannot reliably judge fit or style. Lighting and backgrounds can affect the result.
 
