@@ -54,6 +54,7 @@ function evaluateLook(list,{photo=false,preferred='any',penalty=0}={}) {
 // These are hypothetical pieces, so their availability and fit are not assumed.
 function suggestColorChanges(list,{photo=false,preferred='any',penalty=0}={}) {
   if(!list.length)return [];
+  if(photo)return suggestPhotoColors(list);
   const shades=[
     ['off-white','#f2eee3'],['cream','#f4e8cc'],['light gray','#c8c9c7'],
     ['charcoal','#343434'],['navy blue','#243a5e'],['dark green','#254735'],
@@ -96,7 +97,7 @@ function suggestColorChanges(list,{photo=false,preferred='any',penalty=0}={}) {
       else text='Try '+piece(name,category)+' for a different color direction.';
       const light=c=>{const [r,g,b]=rgb(c);return (.2126*r+.7152*g+.0722*b)/255};
       const contrast=anchor?Math.abs(light(color)-light(anchor.color)):0;
-      const rank=gain+(family(color)==='neutral'&&contrast>.4?8:0)+(action==='add'&&category==='top'?4:0);
+      const rank=gain+(contrast>.4?2:0)+(action==='add'&&category==='top'?4:0);
       const priority=action==='add'&&category==='top'&&present.has('outerwear')&&!present.has('top')&&gain>0?1:0;
       options.push({name,color,category,action,gain,points,text,rank,priority});
     }
@@ -106,6 +107,75 @@ function suggestColorChanges(list,{photo=false,preferred='any',penalty=0}={}) {
   for(const o of options){
     if(o.gain<0)continue;
     if(selected.some(s=>s.color===o.color||s.category===o.category&&s.action===o.action))continue;
+    selected.push(o);if(selected.length===2)break;
+  }
+  return selected;
+}
+
+// Photo masks provide colors, not garment categories. Diagnose the palette first.
+function suggestPhotoColors(list) {
+  const palette=[
+    ['muted blue','#6787a5'],['navy blue','#263b60'],['sky blue','#83b4d5'],
+    ['teal','#267a78'],['sage green','#8a9b7e'],['forest green','#28523a'],
+    ['olive green','#727a45'],['burgundy','#742d43'],['dusty rose','#bf8191'],
+    ['lavender','#a697c9'],['plum','#68436c'],['rust','#a95535'],
+    ['camel','#b58c59'],['mustard','#b18b34'],['cream','#f0e2c4'],
+    ['off-white','#f2eee3'],['charcoal','#343434']
+  ];
+  const colors=list.map(i=>i.color),base=evaluateLook(list,{photo:true}).points;
+  const light=c=>{const [r,g,b]=rgb(c);return (.2126*r+.7152*g+.0722*b)/255};
+  const difference=(a,b)=>Math.hypot(...rgb(a).map((v,n)=>v-rgb(b)[n]));
+  const shadeName=c=>{
+    const close=palette.filter(([,hex])=>family(hex)===family(c)&&
+      (family(c)==='neutral'||distance(hsv(c)[0],hsv(hex)[0])<30))
+      .map(([name,hex])=>({name,d:difference(c,hex)})).sort((a,b)=>a.d-b.d)[0];
+    return close&&close.d<45?close.name:colorName(c);
+  };
+  const bright=c=>{const [,s,v]=hsv(c);return family(c)!=='neutral'&&s>.65&&v>.7};
+  const conflict=new Set();
+  for(let a=0;a<colors.length;a++)for(let b=a+1;b<colors.length;b++){
+    if(family(colors[a])==='neutral'||family(colors[b])==='neutral')continue;
+    const [ha,sa]=hsv(colors[a]),[hb,sb]=hsv(colors[b]);
+    const gap=distance(ha,hb);
+    if(gap>55&&gap<120&&Math.min(sa,sb)>.3){conflict.add(a);conflict.add(b)}
+  }
+  const tooBright=colors.filter(bright).length>2;
+  if(tooBright)colors.forEach((c,i)=>{if(bright(c))conflict.add(i)});
+  function harmony(a,b){
+    if(family(a)==='neutral'||family(b)==='neutral')return .25;
+    const gap=distance(hsv(a)[0],hsv(b)[0]);
+    return gap<=35?1:gap>=150?.85:gap>55&&gap<120?-.7:.15;
+  }
+  const options=[];
+  if(conflict.size){
+    for(const i of conflict)for(const [name,color] of palette){
+      if(difference(color,colors[i])<55)continue;
+      const next=list.map((v,n)=>n===i?{...v,color}:v);
+      const gain=evaluateLook(next,{photo:true}).points-base;
+      if(gain<=0)continue;
+      const rest=colors.filter((_,n)=>n!==i);
+      const fit=rest.reduce((sum,c)=>sum+harmony(c,color),0)/Math.max(1,rest.length);
+      const reason=tooBright&&bright(colors[i])?'reduce the bright colors':'soften the color clash';
+      options.push({color,gain,source:i,rank:gain*3+fit*4,
+        text:'Try '+name+' in place of the '+shadeName(colors[i])+' to '+reason+'.'});
+    }
+  }
+  options.sort((a,b)=>b.rank-a.rank);
+  // A cohesive palette can use an optional accent. Avoid claiming a score gain.
+  if(!options.length){
+    const anchor=colors.find(c=>family(c)!=='neutral')||colors[0];
+    for(const [name,color] of palette){
+      if(colors.some(c=>difference(c,color)<55))continue;
+      const fit=colors.reduce((sum,c)=>sum+harmony(c,color),0)/colors.length;
+      const contrast=Math.abs(light(color)-light(anchor));
+      options.push({color,gain:0,source:-1,rank:fit*5+Math.min(contrast,.5)*3,
+        text:'Try '+name+' as a small accent with your '+shadeName(anchor)+' tones.'});
+    }
+    options.sort((a,b)=>b.rank-a.rank);
+  }
+  const selected=[];
+  for(const o of options){
+    if(selected.some(s=>difference(s.color,o.color)<70))continue;
     selected.push(o);if(selected.length===2)break;
   }
   return selected;
