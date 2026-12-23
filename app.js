@@ -90,9 +90,21 @@ let body=$('#checkBody');
 if(checkMode==='items'){
 if(!items.length){body.innerHTML='<section class="panel"><h2>Your closet is empty</h2><p>Add clothing or try sample clothes to check a combination.</p></section>'}
 else{
-body.innerHTML='<section class="panel"><div class="sectionhead"><h2>Choose pieces</h2><span class="score" id="selectedCount">0 selected</span></div><p class="muted">Pick two or more pieces.</p><div class="matchgrid">'+items.map(i=>'<label class="matchitem"><input type="checkbox" value="'+i.id+'"><img alt="" src="'+i.photo+'"><strong>'+esc(i.name)+'</strong><span class="muted">'+esc(i.category)+' · '+colorName(i.color)+'</span></label>').join('')+'</div><div class="actions"><button id="tryMatch" disabled>Check match</button><button class="secondary" id="clearMatch">Clear</button></div><div id="checkResult" role="status"></div></section>';
+body.innerHTML='<section class="panel"><div class="sectionhead"><h2>Choose pieces</h2><span class="score" id="selectedCount">0 selected</span></div><p class="muted">Pick two or more pieces, or let Closet Pair suggest a look.</p><button id="autoMatch">Auto-match my closet</button><div id="autoResults" aria-live="polite"></div><div class="matchgrid">'+items.map(i=>'<label class="matchitem"><input type="checkbox" value="'+i.id+'"><img alt="" src="'+i.photo+'"><strong>'+esc(i.name)+'</strong><span class="muted">'+esc(i.category)+' · '+colorName(i.color)+'</span></label>').join('')+'</div><div class="actions"><button id="tryMatch" disabled>Check match</button><button class="secondary" id="clearMatch">Clear</button></div><div id="checkResult" role="status"></div></section>';
 let boxes=[...document.querySelectorAll('.matchitem input')];
 function update(){let count=boxes.filter(b=>b.checked).length;$('#selectedCount').textContent=count+' selected';$('#tryMatch').disabled=count<2;$('#checkResult').innerHTML='';boxes.forEach(b=>b.closest('label').classList.toggle('chosen',b.checked))}
+$('#autoMatch').onclick=()=>{
+let suggestions=autoSuggestions(items);
+let result=$('#autoResults');
+if(!suggestions.length){result.innerHTML='<p>Add at least two items to get a suggestion.</p>';return}
+let partial=!['top','bottom','shoes'].every(c=>items.some(i=>i.category===c));
+result.innerHTML='<section class="autoResults"><h2>Suggested matches</h2><p class="muted">'+(partial?'Partial pairings from your closet. Add a top, bottom and shoes for a complete look.':'Ranked from your saved pieces. Tap a look to see its reasons and suggested change.')+'</p>'+suggestions.map((r,n)=>'<article class="autoLook"><div class="sectionhead"><strong>Match '+(n+1)+'</strong><span class="score">'+r.points+'/100</span></div><div class="autoPieces">'+r.list.map(i=>'<div><img alt="" src="'+i.photo+'"><span>'+esc(i.name)+'</span><small>'+esc(colorName(i.color))+'</small></div>').join('')+'</div><button class="secondary" data-auto="'+n+'">Use this match</button></article>').join('')+'</section>';
+result.querySelectorAll('[data-auto]').forEach(b=>b.onclick=()=>{
+let r=suggestions[Number(b.dataset.auto)],ids=new Set(r.list.map(i=>i.id));
+boxes.forEach(box=>box.checked=ids.has(box.value));update();showCheckResult(r.list,false);
+$('#checkResult').scrollIntoView({behavior:reduceMotion?'auto':'smooth',block:'start'});
+});
+};
 boxes.forEach(b=>b.onchange=update);$('#clearMatch').onclick=()=>{boxes.forEach(b=>b.checked=false);update()};
 $('#tryMatch').onclick=()=>{let ids=new Set(boxes.filter(b=>b.checked).map(b=>b.value)),list=items.filter(i=>ids.has(i.id));if(list.length>=2)showCheckResult(list,false)}
 }}
@@ -127,6 +139,50 @@ if(!photo){let patterned=list.filter(i=>i.pattern!=='solid').length;if(patterned
 let levels=list.map(i=>forms.indexOf(i.formality));let spread=Math.max(...levels)-Math.min(...levels);points-=spread*7;if(!spread){points+=7;reasons.push('Formality matches')}
 if(preferredForm!=='any'&&levels.every(v=>v===forms.indexOf(preferredForm))){points+=5;reasons.push('Matches your preferred formality')}}
 let key=list.map(i=>i.id).sort().join('|');if(!photo)points-=Math.min(40,(dislikes[key]||0)*12);return {list,key,points:Math.max(0,Math.min(100,points)),why:[...new Set(reasons)].slice(0,2).join('. ')+'.'}}
+// Suggest complete looks when possible, with useful pairings for smaller closets.
+function autoSuggestions(collection){
+if(collection.length<2)return [];
+let groups=cats.map(c=>collection.filter(i=>i.category===c));
+let candidates=[];
+function add(list){candidates.push(score(list))}
+if(groups[0].length&&groups[1].length&&groups[2].length){
+for(let top of groups[0])for(let bottom of groups[1])for(let shoe of groups[2])
+for(let layer of [null,...groups[3]])for(let accessory of [null,...groups[4]]){
+let list=[top,bottom,shoe,layer,accessory].filter(Boolean);add(list)
+}
+}else{
+let available=groups.filter(g=>g.length);
+if(available.length===1){
+let group=available[0];for(let a=0;a<group.length;a++)for(let b=a+1;b<group.length;b++)add([group[a],group[b]])
+}else{
+let size=Math.min(3,available.length);
+function visit(start,list){if(list.length===size){add(list);return}
+for(let g=start;g<available.length;g++)for(let item of available[g])visit(g+1,[...list,item])}
+visit(0,[])
+}
+}
+candidates.sort((a,b)=>b.points-a.points||a.key.localeCompare(b.key));
+// Treat visually equivalent pieces as one choice when diversifying suggestions.
+function signature(i){return [i.category,i.color.toLowerCase(),i.pattern,i.formality,i.name].join(':')}
+function coreKey(r){let core=r.list.filter(i=>!['outerwear','accessory'].includes(i.category));return (core.length?core:r.list).map(signature).sort().join('|')}
+let chosen=[],used=new Set();
+while(chosen.length<3&&candidates.length){
+let best=-1,bestValue=-Infinity;
+for(let n=0;n<candidates.length;n++){
+let r=candidates[n];
+let core=coreKey(r);
+if(used.has(core))continue;
+let overlap=chosen.reduce((sum,c)=>sum+r.list.filter(i=>c.list.some(x=>signature(x)===signature(i))).length,0);
+let value=r.points-overlap*3;
+if(value>bestValue){best=n;bestValue=value}
+}
+if(best<0)break;
+let [r]=candidates.splice(best,1);
+used.add(coreKey(r));
+chosen.push(r)
+}
+return chosen
+}
 function combinations(collection){let groups=['top','bottom','shoes','outerwear'].map(c=>collection.filter(i=>i.category===c));let out=[];for(let a of groups[0])for(let b of groups[1])for(let c of groups[2]){out.push(score([a,b,c]));for(let d of groups[3])out.push(score([a,b,c,d]))}return out.sort((a,b)=>b.points-a.points||a.key.localeCompare(b.key))}
 let ranked=[];
 const inspiration=[

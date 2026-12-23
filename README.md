@@ -1,8 +1,8 @@
-# Closet Pair v13
+# Closet Pair v14
 
 A phone-first, offline wardrobe and outfit checker.
 
-- **Check** opens first. Select two or more closet pieces or choose an outfit photo for one score, two reasons and a suggested change. Unreadable photos receive no score.
+- **Check** opens first. Tap **Auto-match my closet** to get up to three suggestions from saved pieces. The app offers partial pairings when a complete outfit is unavailable. Select two or more closet pieces or choose an outfit photo for one score, two reasons and a suggested change. Unreadable photos receive no score.
 - **Closet** contains search, filters, editing and Add.
 - **Outfits** contains Top picks and Saved, with swap, wear, save and dislike actions.
 - The header gear opens Settings, including wear history and JSON backup and restore.
