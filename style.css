@@ -38,3 +38,14 @@ button:active{transform:scale(.98)}
 .reduce-motion *, .reduce-motion *::before,.reduce-motion *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .reportScores .ring-wrap{padding:0;background:transparent}
+
+/* Three primary destinations and a compact header action */
+.settings-link{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--line);border-radius:50%;color:var(--ink);background:var(--white)}
+.settings-link svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}nav a{align-self:center;justify-self:center}
+.checkchoices{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:20px 0}
+.checkchoices button{white-space:normal;min-height:50px;padding:10px}
+.emptyActions{margin:14px 0}
+.sectionhead h1{margin-bottom:0}
+#checkResult:empty{display:none}
+@media(max-width:420px){.matchgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.checkchoices{gap:8px}.checkchoices button{font-size:14px}.outfit .actions{display:grid;grid-template-columns:1fr 1fr}.outfit .actions button{width:100%;white-space:normal}.sectionhead{gap:8px}}

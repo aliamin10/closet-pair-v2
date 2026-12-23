@@ -1,12 +1,21 @@
-# Closet Pair Motion preview
+# Closet Pair v13
 
-Includes the previous preview's Outfit Swap, Occasion Planner, Wardrobe Insights and Style Studio, plus subtle motion.
+A phone-first, offline wardrobe and outfit checker.
 
-- Analysis reports show animated score rings.
-- Photo color swatches reveal in sequence.
-- Pages and swap options transition gently.
-- Settings → Reduce motion disables animations. Device-level reduced-motion preferences are always respected.
+- **Check** opens first. Select two or more closet pieces or choose an outfit photo for one score, two reasons and a suggested change. Unreadable photos receive no score.
+- **Closet** contains search, filters, editing and Add.
+- **Outfits** contains Top picks and Saved, with swap, wear, save and dislike actions.
+- The header gear opens Settings, including wear history and JSON backup and restore.
+- Occasion planner and wardrobe insights are hidden. Their stored data remains in backups.
 
-Run locally from this folder with python3 -m http.server 8000, then open http://localhost:8000. For phone testing, publish the files to an HTTPS static host.
+The existing IndexedDB database and backup format are unchanged. Photos are processed locally. Photo checks estimate colors from the center of the image and cannot reliably judge fit or style. Lighting and backgrounds can affect the result.
 
-Motion is decorative and does not delay results. This preview has not been published.
+## Run locally
+
+Serve this folder with a static web server and open its local address. For example, from this folder run `python3 -m http.server 8000` and open `http://localhost:8000`. Service workers require localhost or HTTPS.
+
+## Publish
+
+Copy the contents of this folder to the publishing directory of your GitHub Pages or Cloudflare Pages site. Open the HTTPS address once to prepare offline use. If an older version appears, close and reopen the app after the update finishes.
+
+No libraries or external services are required.
