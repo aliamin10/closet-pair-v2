@@ -49,3 +49,64 @@ function evaluateLook(list,{photo=false,preferred='any',penalty=0}={}) {
   return {points:Math.max(0,Math.min(100,Math.round(points))),first,second,change,details,
     why:[first,concerns[0]||styleConcern].filter(Boolean).join(' ')};
 }
+
+// Preview practical color changes with the same scoring rules used for the look.
+// These are hypothetical pieces, so their availability and fit are not assumed.
+function suggestColorChanges(list,{photo=false,preferred='any',penalty=0}={}) {
+  if(!list.length)return [];
+  const shades=[
+    ['off-white','#f2eee3'],['cream','#f4e8cc'],['light gray','#c8c9c7'],
+    ['charcoal','#343434'],['navy blue','#243a5e'],['dark green','#254735'],
+    ['olive green','#606b42'],['muted blue','#7090aa'],['burgundy','#702b3d'],
+    ['tan','#c3a783'],['rust','#aa5837'],['black','#242424']
+  ];
+  const types={top:'sweater',bottom:'trousers',shoes:'shoes',outerwear:'jacket',accessory:'accessory'};
+  const piece=(name,category)=>{
+    const kind=types[category];
+    if(category==='bottom'||category==='shoes')return 'a pair of '+name+' '+kind;
+    return (/^[aeiou]/i.test(name)?'an ':'a ')+name+' '+kind;
+  };
+  const base=evaluateLook(list,{photo,preferred,penalty}).points, options=[];
+  const present=new Set(list.map(i=>i.category));
+  const targets=photo?[{category:'top',index:-1}]:[
+    ...['top','bottom','shoes'].filter(c=>!present.has(c)).map(category=>({category,index:-1})),
+    ...list.map((item,index)=>({category:item.category,index})).filter((t,n,all)=>types[t.category]&&all.findIndex(v=>v.category===t.category)===n)
+  ];
+  for(const {category,index} of targets){
+    const old=index>=0?list[index]:null;
+    for(const [name,color] of shades){
+      if(old&&old.color.toLowerCase()===color)continue;
+      const item={color,category,pattern:'solid',formality:old?.formality||list[0].formality||'casual'};
+      const next=index<0?[...list,item]:list.map((v,n)=>n===index?item:v);
+      const points=evaluateLook(next,{photo,preferred,penalty}).points;
+      const gain=points-base;
+      const rest=list.filter((_,n)=>n!==index);
+      const anchor=rest.find(i=>i.category==='outerwear')||rest.find(i=>family(i.color)!=='neutral')||rest[0]||old;
+      // Avoid suggesting a nearly identical shade as a new contrast piece.
+      if(rest.length&&anchor&&Math.hypot(...rgb(color).map((v,n)=>v-rgb(anchor.color)[n]))<55)continue;
+      const anchorColor=anchor?colorName(anchor.color):'your palette';
+      const kind=types[category], action=index<0?'add':'swap';
+      const garment=(anchor?.name||'').match(/jacket|coat|sweater|shirt|jeans|trousers|pants|shoes|sneakers|boots|dress|skirt/i)?.[0].toLowerCase()
+        ||({outerwear:'outer layer',top:'top',bottom:'bottom',shoes:'shoes',accessory:'accessory'}[anchor?.category]||'');
+      const anchorPhrase=garment?'your '+anchorColor+' '+garment:anchorColor;
+      let text;
+      if(photo)text='Try '+piece(name,category)+' with the '+anchorColor+' tones in your photo.';
+      else if(action==='add')text='Try '+piece(name,category)+' with '+anchorPhrase+'.';
+      else if(rest.length)text='Swap your current '+category+' for '+piece(name,category)+' to pair with '+anchorPhrase+'.';
+      else text='Try '+piece(name,category)+' for a different color direction.';
+      const light=c=>{const [r,g,b]=rgb(c);return (.2126*r+.7152*g+.0722*b)/255};
+      const contrast=anchor?Math.abs(light(color)-light(anchor.color)):0;
+      const rank=gain+(family(color)==='neutral'&&contrast>.4?8:0)+(action==='add'&&category==='top'?4:0);
+      const priority=action==='add'&&category==='top'&&present.has('outerwear')&&!present.has('top')&&gain>0?1:0;
+      options.push({name,color,category,action,gain,points,text,rank,priority});
+    }
+  }
+  options.sort((a,b)=>b.priority-a.priority||b.rank-a.rank);
+  const selected=[];
+  for(const o of options){
+    if(o.gain<0)continue;
+    if(selected.some(s=>s.color===o.color||s.category===o.category&&s.action===o.action))continue;
+    selected.push(o);if(selected.length===2)break;
+  }
+  return selected;
+}
