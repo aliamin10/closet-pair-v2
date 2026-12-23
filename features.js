@@ -13,7 +13,7 @@ document.querySelectorAll('[data-slot]').forEach(b=>b.onclick=()=>{swapSlot=Numb
 let candidates=items.filter(i=>i.category===list[swapSlot].category&&!list.some(x=>x.id===i.id)).map(i=>{let next=[...list];next[swapSlot]=i;return {item:i,score:score(next).points}}).sort((a,b)=>b.score-a.score);
 $('#swapOptions').innerHTML=candidates.length?candidates.map((c,n)=>'<article class="optionrow"><img alt="" src="'+c.item.photo+'"><div><strong>'+esc(c.item.name)+'</strong><div class="muted">'+c.score+'/100 · '+colorName(c.item.color)+'</div></div><button class="secondary" data-option="'+n+'">Try</button></article>').join(''):'<p class="muted">No other '+esc(list[swapSlot].category)+' items in your wardrobe.</p>';
 document.querySelectorAll('[data-option]').forEach(b=>b.onclick=()=>{swapDraft[swapSlot]=candidates[Number(b.dataset.option)].item.id;swapPage();note('Preview updated')});
-$('#keepSwap').onclick=async()=>{let key=score(currentSwap()).key;if(!savedKeys.includes(key))savedKeys.push(key);await save();note('Look saved')};
+$('#keepSwap').onclick=async()=>{let key=score(currentSwap()).key;if(!savedKeys.includes(key))savedKeys.push(key);await save();playSaveFeedback($('#keepSwap'));note('Look saved')};
 }
 const planForms={'Everyday':'casual','Work':'smart casual','Dinner':'smart casual','Wedding':'formal','Travel':'casual','Party':'smart casual'};
 function planRank(list,occasion,form){
