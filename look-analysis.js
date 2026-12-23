@@ -1,5 +1,6 @@
 // Explainable outfit scoring. Only use details the user provided or colors sampled.
-function evaluateLook(list,{photo=false,preferred='any',penalty=0}={}) {
+function evaluateLook(list,{photo=false,preferred='any',penalty=0,weights=null}={}) {
+  if(photo&&weights?.length===list.length&&weights.some(w=>w>0))return evaluateWeightedPhotoLook(list,weights);
   const colors=list.map(i=>i.color), chrom=colors.filter(c=>family(c)!=='neutral');
   const neutral=colors.length-chrom.length;
   const pairs=[];
@@ -52,9 +53,9 @@ function evaluateLook(list,{photo=false,preferred='any',penalty=0}={}) {
 
 // Preview practical color changes with the same scoring rules used for the look.
 // These are hypothetical pieces, so their availability and fit are not assumed.
-function suggestColorChanges(list,{photo=false,preferred='any',penalty=0}={}) {
+function suggestColorChanges(list,{photo=false,preferred='any',penalty=0,weights=null}={}) {
   if(!list.length)return [];
-  if(photo)return suggestPhotoColors(list);
+  if(photo)return suggestPhotoColors(list,weights);
   const shades=[
     ['off-white','#f2eee3'],['cream','#f4e8cc'],['light gray','#c8c9c7'],
     ['charcoal','#343434'],['navy blue','#243a5e'],['dark green','#254735'],
@@ -113,7 +114,7 @@ function suggestColorChanges(list,{photo=false,preferred='any',penalty=0}={}) {
 }
 
 // Photo masks provide colors, not garment categories. Diagnose the palette first.
-function suggestPhotoColors(list) {
+function suggestPhotoColors(list,weights=null) {
   const palette=[
     ['muted blue','#6787a5'],['navy blue','#263b60'],['sky blue','#83b4d5'],
     ['teal','#267a78'],['sage green','#8a9b7e'],['forest green','#28523a'],
@@ -122,7 +123,7 @@ function suggestPhotoColors(list) {
     ['camel','#b58c59'],['mustard','#b18b34'],['cream','#f0e2c4'],
     ['off-white','#f2eee3'],['charcoal','#343434']
   ];
-  const colors=list.map(i=>i.color),base=evaluateLook(list,{photo:true}).points;
+  const colors=list.map(i=>i.color),base=evaluateLook(list,{photo:true,weights}).points;
   const light=c=>{const [r,g,b]=rgb(c);return (.2126*r+.7152*g+.0722*b)/255};
   const difference=(a,b)=>Math.hypot(...rgb(a).map((v,n)=>v-rgb(b)[n]));
   const shadeName=c=>{
@@ -137,9 +138,15 @@ function suggestPhotoColors(list) {
     if(family(colors[a])==='neutral'||family(colors[b])==='neutral')continue;
     const [ha,sa]=hsv(colors[a]),[hb,sb]=hsv(colors[b]);
     const gap=distance(ha,hb);
+    if(weights&&Math.min(weights[a]||0,weights[b]||0)<.025)continue;
     if(gap>55&&gap<120&&Math.min(sa,sb)>.3){conflict.add(a);conflict.add(b)}
   }
-  const tooBright=colors.filter(bright).length>2;
+  const brightHues=[];
+  colors.forEach((c,i)=>{
+    if(!bright(c)||(weights&&weights[i]<.04))return;
+    const hue=hsv(c)[0];if(!brightHues.some(h=>distance(h,hue)<=35))brightHues.push(hue);
+  });
+  const tooBright=brightHues.length>2;
   if(tooBright)colors.forEach((c,i)=>{if(bright(c))conflict.add(i)});
   function harmony(a,b){
     if(family(a)==='neutral'||family(b)==='neutral')return .25;
@@ -151,7 +158,7 @@ function suggestPhotoColors(list) {
     for(const i of conflict)for(const [name,color] of palette){
       if(difference(color,colors[i])<55)continue;
       const next=list.map((v,n)=>n===i?{...v,color}:v);
-      const gain=evaluateLook(next,{photo:true}).points-base;
+      const gain=evaluateLook(next,{photo:true,weights}).points-base;
       if(gain<=0)continue;
       const rest=colors.filter((_,n)=>n!==i);
       const fit=rest.reduce((sum,c)=>sum+harmony(c,color),0)/Math.max(1,rest.length);
@@ -179,4 +186,43 @@ function suggestPhotoColors(list) {
     selected.push(o);if(selected.length===2)break;
   }
   return selected;
+}
+
+// A photo may contain a tiny accent and a large main color. Weight relationships
+// by sampled clothing area rather than treating every swatch as equally prominent.
+function evaluateWeightedPhotoLook(list,weights) {
+  const colors=list.map(i=>i.color),sum=weights.reduce((a,b)=>a+b,0)||1,w=weights.map(v=>v/sum);
+  const light=c=>{const [r,g,b]=rgb(c);return (.2126*r+.7152*g+.0722*b)/255};
+  let harmony=0,conflict=0,neutral=0,bright=0,brightCount=0,near=0,opposite=0;
+  colors.forEach((c,i)=>{
+    const [,s,v]=hsv(c);
+    if(family(c)==='neutral')neutral+=w[i];
+    if(family(c)!=='neutral'&&s>.65&&v>.7){bright+=w[i];if(w[i]>=.04)brightCount++}
+  });
+  for(let a=0;a<colors.length;a++)for(let b=a+1;b<colors.length;b++){
+    if(family(colors[a])==='neutral'||family(colors[b])==='neutral')continue;
+    const [ha,sa]=hsv(colors[a]),[hb,sb]=hsv(colors[b]),gap=distance(ha,hb);
+    const mass=2*w[a]*w[b]*Math.min(1,Math.min(sa,sb)/.45);
+    if(gap<=35){harmony+=mass;near+=mass}
+    else if(gap>=150){harmony+=mass*.85;opposite+=mass}
+    else if(gap>55&&gap<120){harmony-=mass*.7;conflict+=mass}
+    else harmony+=mass*.15;
+  }
+  const sorted=colors.map((c,i)=>({v:light(c),w:w[i]})).sort((a,b)=>a.v-b.v);
+  function percentile(q){let n=0;for(const c of sorted){n+=c.w;if(n>=q)return c.v}return sorted.at(-1)?.v||0}
+  const contrast=percentile(.95)-percentile(.05);
+  const points=Math.max(0,Math.min(100,Math.round(72+18*harmony+5*neutral+4*Math.min(1,contrast/.4)-(brightCount>2?12*Math.max(0,bright-.55):0)-14*conflict)));
+  const first=near>.05?'Nearby hues connect the main colors.':opposite>.05?'Opposite hues create deliberate contrast.':
+    neutral>.5?'Neutral tones anchor most of the palette.':'The main colors form a focused palette.';
+  const second=conflict>.06?'Some prominent hues may compete.':bright>.65?'Bright colors dominate the selected area.':
+    contrast>.3?'The main tones have clear light-to-dark contrast.':'The main tones have a fairly similar brightness.';
+  const change=conflict>.06?'Simplify one competing hue or repeat a main color.':
+    contrast<.12?'Try a lighter or darker accent for definition.':'Repeat a main tone in a small accessory.';
+  const details=[
+    {label:'Color harmony',text:conflict>.06?'Prominent hues may compete.':first},
+    {label:'Light and dark',text:second},
+    {label:'Color weight',text:'The score weights colors by their estimated share of the selected clothing.'},
+    {label:'Style and formality',text:'Photo colors alone cannot establish fit, fabric or formality.'}
+  ];
+  return {points,first,second,change,details,why:first+' '+second};
 }

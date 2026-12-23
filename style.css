@@ -183,3 +183,10 @@ button,.button,.matchitem.chosen::after{color:var(--on-accent)}
 .photo-insights{margin:16px 0;padding:15px;border:1px solid var(--line);border-radius:16px;background:var(--white)}
 .insight-palette{display:flex;gap:8px;flex-wrap:wrap}.insight-palette span{display:flex;align-items:center;gap:5px}
 .photo-insights dl>div{padding:9px 0;border-top:1px solid var(--line)}.photo-insights dt{font-weight:700}.photo-insights dd{margin:3px 0;color:var(--muted)}
+
+.palette-detail{display:block;margin:12px 0 4px}
+.palette-hint{font-size:.88rem;margin:6px 0}
+.palette-detail[hidden],.palette-hint[hidden]{display:none!important}
+#tapColors .palette-chip{display:inline-flex;align-items:center;gap:6px;width:auto;padding:6px 9px;margin:3px;border:1px solid var(--line);border-radius:20px;background:var(--soft);color:var(--ink);font-size:.83rem;box-shadow:none}
+#tapColors .palette-chip[aria-pressed=false]{opacity:.55;text-decoration:line-through}
+#tapColors .palette-chip .swatch{width:17px;height:17px;flex:none}

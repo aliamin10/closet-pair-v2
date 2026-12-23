@@ -80,15 +80,15 @@ function refineClothingMask(mask,w,h) {
   return after>=before*.7?inner:clean;
 }
 function clothingColors(pixels,mask) {
-  return samplePalette(pixels.data,pixels.width,pixels.height,{mask,limit:4,step:2,preferChroma:true});
+  return extractPhotoPalette(pixels,mask).map(e=>e.color);
 }
 function mountPhotoCheck(body) {
-  body.innerHTML='<section class="panel"><h2>Outfit photo</h2><label for="outfitPhoto">Take or choose one photo</label><input id="outfitPhoto" type="file" accept="image/*"><p class="muted">Your photo stays on this device and is not saved.</p><div id="cropEditor" class="photo-crop" hidden></div><p id="detectorStatus" class="muted" role="status">Loading clothing detector…</p><p id="offlineNotice" class="muted" hidden>Offline detector storage is unavailable. Manual selection remains available offline.</p><canvas id="photoCanvas" width="320" height="400" hidden></canvas><div id="photoControls" hidden><button type="button" class="secondary" id="adjustCrop">Adjust crop</button><p class="muted">If several people are visible, choose your own clothing or use a cropped photo.</p><div class="photopalette" id="tapColors"></div><label class="photo-confirm" id="confirmWrap" hidden><input type="checkbox" id="confirmClothes"> I’ve checked that the highlight shows only my clothing</label><div class="photo-actions"><button type="button" class="secondary" id="fixSelection">Fix selection</button><button type="button" class="secondary" id="choosePerson">Select my clothing</button><button type="button" class="secondary" id="resetSelection" hidden>Start selection again</button></div><details class="photo-context"><summary>Optional style context</summary><label>Style direction<select id="photoStyle"><option value="">No preference</option><option value="minimalist">Minimalist</option><option value="classic">Classic</option><option value="streetwear">Streetwear</option><option value="relaxed">Relaxed</option></select></label><label>Occasion<select id="photoOccasion"><option value="">No occasion</option><option value="everyday">Everyday</option><option value="work">Work</option><option value="dinner">Dinner</option><option value="formal">Formal event</option></select></label></details><button id="checkPhoto" disabled>Check photo</button></div><div id="checkResult" role="status"></div></section>';
+  body.innerHTML='<section class="panel"><h2>Outfit photo</h2><label for="outfitPhoto">Take or choose one photo</label><input id="outfitPhoto" type="file" accept="image/*"><p class="muted">Your photo stays on this device and is not saved.</p><div id="cropEditor" class="photo-crop" hidden></div><p id="detectorStatus" class="muted" role="status">Loading clothing detector…</p><p id="offlineNotice" class="muted" hidden>Offline detector storage is unavailable. Manual selection remains available offline.</p><canvas id="photoCanvas" width="320" height="400" hidden></canvas><div id="photoControls" hidden><button type="button" class="secondary" id="adjustCrop">Adjust crop</button><p class="muted">If several people are visible, choose your own clothing or use a cropped photo.</p><label class="palette-detail">Color detail<select id="paletteDetail"><option value="8">Detailed · up to 8 colors</option><option value="4">Simple · up to 4 colors</option></select></label><p class="muted palette-hint">Tap a detected color to include or exclude it. Percentages show the full highlight.</p><div class="photopalette" id="tapColors"></div><label class="photo-confirm" id="confirmWrap" hidden><input type="checkbox" id="confirmClothes"> I’ve checked that the highlight shows only my clothing</label><div class="photo-actions"><button type="button" class="secondary" id="fixSelection">Fix selection</button><button type="button" class="secondary" id="choosePerson">Select my clothing</button><button type="button" class="secondary" id="resetSelection" hidden>Start selection again</button></div><details class="photo-context"><summary>Optional style context</summary><label>Style direction<select id="photoStyle"><option value="">No preference</option><option value="minimalist">Minimalist</option><option value="classic">Classic</option><option value="streetwear">Streetwear</option><option value="relaxed">Relaxed</option></select></label><label>Occasion<select id="photoOccasion"><option value="">No occasion</option><option value="everyday">Everyday</option><option value="work">Work</option><option value="dinner">Dinner</option><option value="formal">Formal event</option></select></label></details><button id="checkPhoto" disabled>Check photo</button></div><div id="checkResult" role="status"></div></section>';
   const canvas=$('#photoCanvas'), ctx=canvas.getContext('2d'), base=document.createElement('canvas'), original=document.createElement('canvas');
   const editor=$('#cropEditor');let cropBox={x:0,y:0,w:1,h:1};
   const status=$('#detectorStatus'), controls=$('#photoControls'), check=$('#checkPhoto'), confirm=$('#confirmClothes');
   let worker=null, model='loading', timer, generation=0, hasPhoto=false, mode='auto';
-  let mask=null, fullMask=null, split=null, colors=[], spots=[], drag=null, rect=null, busy=false;
+  let mask=null, fullMask=null, split=null, colors=[], paletteEntries=[], spots=[], drag=null, rect=null, busy=false;
   const statusText=t=>{status.textContent=t};
   function stopWorker(){clearTimeout(timer);if(worker){worker.terminate();worker=null}busy=false}
   function fallback(message){stopWorker();model='failed';if(mode!=='manual')mode='manual';colors=[];mask=null;
@@ -96,7 +96,7 @@ function mountPhotoCheck(body) {
   function startWorker(){
     if(!window.Worker||!window.createImageBitmap){fallback('Automatic detection is unavailable.');return}
     try{
-      worker=new Worker('./vision-worker.js?v=28');model='loading';
+      worker=new Worker('./vision-worker.js?v=29');model='loading';
       timer=setTimeout(()=>fallback('The detector took too long to load.'),60000);
       worker.onerror=()=>fallback('The clothing detector could not start.');
       worker.onmessage=({data})=>{
@@ -129,7 +129,9 @@ function mountPhotoCheck(body) {
     }catch(_){fallback('Automatic detection is unavailable.')}
   }
   function setColors(selected){
-    colors=clothingColors(base.getContext('2d').getImageData(0,0,base.width,base.height),selected);
+    const pixels=base.getContext('2d').getImageData(0,0,base.width,base.height);
+    paletteEntries=extractPhotoPalette(pixels,selected,Number($('#paletteDetail').value)).map(e=>({...e,enabled:true}));
+    colors=paletteEntries.map(e=>e.color);
   }
   async function run(){
     if(!worker||model!=='ready'||!hasPhoto)return;
@@ -158,15 +160,19 @@ function mountPhotoCheck(body) {
     }
     if(drag){ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.setLineDash([6,4]);ctx.strokeRect(drag.x,drag.y,drag.endX-drag.x,drag.endY-drag.y);ctx.setLineDash([])}
     const shown=mode==='manual'?spots.map(p=>p.color):colors;
-    $('#tapColors').innerHTML=shown.map(c=>'<span><i class="swatch" style="background:'+c+'"></i>'+esc(colorName(c))+'</span>').join('');
-    check.disabled=mode==='manual'?spots.length<2:mode!=='auto'||!colors.length||!confirm.checked;
+    const paletteUI=mode==='auto'&&paletteEntries.length;
+    const names=describePhotoPalette(shown);
+    $('#tapColors').innerHTML=paletteUI?paletteEntries.map((p,n)=>'<button type="button" class="palette-chip" data-color-index="'+n+'" aria-pressed="'+p.enabled+'"><i class="swatch" style="background:'+p.color+'"></i>'+esc(names[n])+' · '+(p.weight<.01?'&lt;1':Math.round(p.weight*100))+'%</button>').join(''):
+      shown.map((c,n)=>'<span><i class="swatch" style="background:'+c+'"></i>'+esc(names[n])+'</span>').join('');
+    $('.palette-detail').hidden=!paletteUI;$('.palette-hint').hidden=!paletteUI;
+    check.disabled=mode==='manual'?spots.length<2:mode!=='auto'||!paletteEntries.some(e=>e.enabled)||!confirm.checked;
     $('#confirmWrap').hidden=mode!=='auto'||!colors.length;
     $('#resetSelection').hidden=mode!=='manual';
     $('#choosePerson').hidden=!mask||mode==='manual';
   }
   function manual(){
     if(busy){stopWorker();model='failed'}
-    mode='manual';colors=[];spots=[];drag=null;$('#checkResult').innerHTML='';
+    mode='manual';colors=[];paletteEntries=[];spots=[];drag=null;$('#checkResult').innerHTML='';
     statusText('Tap at least two spots on your clothes. Add up to four colors.');paint();
   }
   function selectRect(r){
@@ -178,7 +184,7 @@ function mountPhotoCheck(body) {
   function point(e){const r=canvas.getBoundingClientRect();return {x:Math.max(0,Math.min(canvas.width-1,(e.clientX-r.left)*canvas.width/r.width)),y:Math.max(0,Math.min(canvas.height-1,(e.clientY-r.top)*canvas.height/r.height))}}
   function openCrop(){
     if(!original.width||!original.height)return;
-    ++generation;hasPhoto=false;mask=null;fullMask=null;split=null;colors=[];spots=[];drag=null;
+    ++generation;hasPhoto=false;mask=null;fullMask=null;split=null;colors=[];paletteEntries=[];spots=[];drag=null;
     canvas.hidden=true;controls.hidden=true;$('#checkResult').innerHTML='';check.disabled=true;
     if(busy){stopWorker();model='failed'}
     statusText('Choose the person to analyze, then apply the crop.');
@@ -192,7 +198,7 @@ function mountPhotoCheck(body) {
     const scale=Math.min(1,640/Math.max(sw,sh));
     canvas.width=base.width=Math.max(1,Math.round(sw*scale));canvas.height=base.height=Math.max(1,Math.round(sh*scale));
     base.getContext('2d').drawImage(original,sx,sy,sw,sh,0,0,base.width,base.height);
-    mask=null;fullMask=null;split=null;colors=[];spots=[];confirm.checked=false;mode='auto';hasPhoto=true;
+    mask=null;fullMask=null;split=null;colors=[];paletteEntries=[];spots=[];confirm.checked=false;mode='auto';hasPhoto=true;
     editor.hidden=true;canvas.hidden=false;controls.hidden=false;paint();
     if(model==='failed'){stopWorker();startWorker()}
     if(model==='ready')run();else if(model==='failed')manual();else statusText('Loading clothing detector…');
@@ -213,6 +219,13 @@ function mountPhotoCheck(body) {
     im.onerror=()=>{URL.revokeObjectURL(url);if(id===generation)statusText('Could not open this photo.')};im.src=url;
   };
   $('#adjustCrop').onclick=openCrop;
+  $('#tapColors').onclick=e=>{
+    const button=e.target.closest('[data-color-index]');if(!button||mode!=='auto')return;
+    const i=Number(button.dataset.colorIndex);
+    if(paletteEntries[i].enabled&&paletteEntries.filter(p=>p.enabled).length===1){statusText('Keep at least one color selected.');return}
+    paletteEntries[i].enabled=!paletteEntries[i].enabled;$('#checkResult').innerHTML='';paint();
+  };
+  $('#paletteDetail').onchange=()=>{if(mask&&mode==='auto'){setColors(mask);$('#checkResult').innerHTML='';paint()}};
   confirm.onchange=paint;
   $('#fixSelection').onclick=manual;
   $('#resetSelection').onclick=manual;
@@ -236,12 +249,14 @@ function mountPhotoCheck(body) {
   canvas.onpointercancel=()=>{drag=null;paint()};
   check.onclick=()=>{
     if(mode==='auto'&&!confirm.checked)return;
-    const picked=mode==='manual'?spots.map(p=>p.color):colors, unique=[];
-    for(const c of picked)if(unique.every(v=>rgb(v).reduce((n,x,i)=>n+(x-rgb(c)[i])**2,0)>55**2))unique.push(c);
+    const entries=mode==='auto'?paletteEntries.filter(e=>e.enabled):null;
+    const picked=entries?entries.map(e=>e.color):spots.map(p=>p.color), unique=[];
+    for(const c of picked)if(unique.every(v=>photoLabDistance(colorLab(...rgb(v)),colorLab(...rgb(c)))>=10))unique.push(c);
     if(!unique.length||(mode==='manual'&&spots.length<2))return;
     const selected=unique.map((color,n)=>({id:'photo-'+n,color}));
     const pixels=mode==='auto'&&mask?base.getContext('2d').getImageData(0,0,base.width,base.height):null;
-    const report=analyzeOutfitPhoto(pixels,pixels?mask:null,unique,{style:$('#photoStyle').value,occasion:$('#photoOccasion').value});
+    const report=analyzeOutfitPhoto(pixels,pixels?mask:null,unique,{style:$('#photoStyle').value,occasion:$('#photoOccasion').value,
+      palette:entries,allPalette:entries?paletteEntries:null});
     showCheckResult(selected,true,report);
   };
   startWorker();
