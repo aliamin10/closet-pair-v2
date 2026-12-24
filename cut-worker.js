@@ -2,10 +2,26 @@
 // connected pixels. A conservative rejection leaves the original available.
 function isolate(pixels){
  const original=pixels.data.slice();
- const box=connectedCutout(pixels);
- if(box)return box;
+ let box=connectedCutout(pixels);
+ if(box&&isWhole(pixels))return box;
  pixels.data.set(original);
- return paleStudioCutout(pixels);
+ box=paleStudioCutout(pixels);
+ return box&&isWhole(pixels)?box:null;
+}
+// A cutout that ate into pale fabric is left as strips and specks. Real garments
+// are mostly thick, so most of their pixels survive shaving a few off every edge.
+function isWhole({data:d,width:w,height:h}){
+ const r=Math.max(2,Math.round(Math.max(w,h)/110)),sum=new Int32Array((w+1)*(h+1));
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)
+  sum[(y+1)*(w+1)+x+1]=sum[y*(w+1)+x+1]+sum[(y+1)*(w+1)+x]-sum[y*(w+1)+x]+(d[(y*w+x)*4+3]>=128?1:0);
+ let area=0,core=0;const full=(2*r+1)**2;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  if(d[(y*w+x)*4+3]<128)continue;area++;
+  if(x<r||y<r||x+r>=w||y+r>=h)continue;
+  const a=(y-r)*(w+1)+x-r,b=a+2*r+1,c=a+(2*r+1)*(w+1),e=c+2*r+1;
+  if(sum[e]-sum[b]-sum[c]+sum[a]===full)core++;
+ }
+ return area>0&&core/area>=.72;
 }
 function connectedCutout({data:d,width:w,height:h}){
  const n=w*h,edge=[],queue=new Int32Array(n),seen=new Uint8Array(n);
