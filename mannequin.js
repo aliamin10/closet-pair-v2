@@ -11,7 +11,7 @@ function isolatePixels(pixels){
    };
    const timer=setTimeout(fail,6000);
    try{
-    cutWorker ||= new Worker('./cut-worker.js?v=37.2');
+    cutWorker ||= new Worker('./cut-worker.js?v=38');
     cutWorker.onerror=fail;
     cutWorker.onmessage=e=>{clearTimeout(timer);resolve(e.data);idleCut=setTimeout(()=>{cutWorker?.terminate();cutWorker=null},15000)};
     cutWorker.postMessage(pixels);
@@ -61,9 +61,9 @@ function positionGarment(im,i,women){
  }else{
    const outer=i.category==='outerwear',long=outer&&has(/coat|trench|parka/);
    y=outer?193:212;
-   height=long?835:outer?(women?541:554):has(/crop/)?290:aspect<1.04?535:457;
+   height=long?835:outer?(women?551:564):has(/crop/)?290:aspect<1.04?535:457;
    width=Math.min(outer?610:590,Math.max(women?431:474,height*aspect));
-   if(women)width*=.96; if(outer&&!long)width*=1.09;
+   if(women)width*=.96; if(outer&&!long)width=Math.max(women?486:540,Math.min(570,width*1.09));
  }
  Object.assign(im.style,{left:(center-width/2)/10.24+'%',top:y/15.36+'%',width:width/10.24+'%',height:height/15.36+'%'});
 }
@@ -111,9 +111,10 @@ async function mountMannequin(root){
  root.innerHTML='<div class="view-switch"><button>Try on</button><button>Colors</button><button>Lookbook</button><button>Photos</button></div><div class="studio-board"></div><p class="muted figure-note"></p><details class="figure-controls"><summary>Adjust pieces &amp; cutouts</summary><label>Piece<select></select></label><div class="figure-move"><button data-move="left" aria-label="Move left">←</button><button aria-label="Move up">↑</button><button aria-label="Move down">↓</button><button aria-label="Move right">→</button></div><label>Size<input type="range" min="45" max="175" value="100"></label><div class="actions"><button>Bring forward</button><button>Trace cutout</button><button>Reset piece</button><button>Worn photo</button></div><div class="trace-host"></div></details>';
  const q=s=>root.querySelector(s),board=q('.studio-board'),select=q('select'),size=q('input'),tabs=[...root.querySelectorAll('.view-switch button')];
  const current=()=>pieces[+select.value];
+ let jacket='open';
  if(layered){
-   q('.figure-note').insertAdjacentHTML('beforebegin','<label class="layer-option"><input type="checkbox"> Simulate an open jacket</label>');
-   q('.layer-option input').onchange=()=>show(0);
+   board.insertAdjacentHTML('beforebegin','<div class="layer-option" aria-label="Jacket preview"><button>Open</button><button>Closed</button><button>No jacket</button></div>');
+   root.querySelectorAll('.layer-option button').forEach((b,n)=>b.onclick=()=>{jacket=['open','closed','off'][n];show(0)});
  }
  pieces.forEach((p,n)=>{p.z=n+1;select.add(new Option(p.i.name,n))});
  function transform(p){if(p.el){p.el.style.transform='translate('+p.x+'px,'+p.y+'px) scale('+p.s+')';p.el.style.zIndex=p.z}}
@@ -131,7 +132,9 @@ async function mountMannequin(root){
  });
  function show(next){
   root.querySelector('.repair-list')?.remove();
-  const blocked=next===0&&missing().length>0;
+  const gapsNow=missing().filter(p=>!(layered&&jacket==='off'&&p.i.category==='outerwear'));
+  const blocked=next===0&&gapsNow.length>0;
+  root.querySelectorAll('.layer-option button').forEach((b,n)=>b.setAttribute('aria-pressed',jacket===['open','closed','off'][n]));
   mode=next;tabs.forEach((b,n)=>b.setAttribute('aria-pressed',[0,3,1,2][n]===mode));
   switcher.hidden=mode!==0||blocked;
   bodyButtons.forEach((b,n)=>b.setAttribute('aria-pressed',women===(n===0)));
@@ -153,7 +156,7 @@ async function mountMannequin(root){
     hint.textContent='The background blends into the clothing. Outline each marked piece to put it on the mannequin.';
     repair.append(hint);
     const host=document.createElement('div');host.style.width='100%';
-    for(const p of missing()){
+    for(const p of gapsNow){
       const btn=document.createElement('button');btn.textContent='Outline '+p.i.name;
       btn.onclick=async()=>{
         choose(p);
@@ -187,7 +190,7 @@ async function mountMannequin(root){
   }
   for(const p of pieces){
    p.el=null;
-   if(!mode&&(!visible(p)||!p.src))continue;
+   if(!mode&&(!visible(p)||!p.src||(layered&&jacket==='off'&&p.i.category==='outerwear')))continue;
    const im=new Image();im.alt=p.i.name;im.src=mode===2&&/^data:image\/(png|jpeg|webp);base64,/.test(p.i.originalPhoto)?p.i.originalPhoto:mode===2?p.i.photo:p.src||p.i.photo;
    if(mode){
     const card=document.createElement('figure'),caption=document.createElement('figcaption');
@@ -200,10 +203,18 @@ async function mountMannequin(root){
    else{
     im.className='figure-piece';
     const onForm=women;
-    im.onload=()=>positionGarment(im,p.i,onForm);
+    const outer=p.i.category==='outerwear',inner=layered&&jacket!=='off'&&p.i.category==='top'&&!isPreviewDress(p.i);
+    const open=layered&&outer&&jacket==='open';
+    im.onload=()=>{
+      im.onload=null;
+      positionGarment(im,p.i,onForm);
+      if(inner){
+        // Keep the sweater inside the jacket without discarding its neckline.
+        Object.assign(im.style,{left:'33%',top:'13.8%',width:'33%',height:'29%',clipPath:'polygon(12% 0,88% 0,92% 95%,8% 95%)'});
+      }
+      if(open)openJacket(im);
+    };
     if(im.complete&&im.naturalWidth)im.onload();
-    if(p.i.category==='outerwear'&&q('.layer-option input')?.checked)im.style.clipPath='polygon(0 0,39% 0,45% 40%,39% 100%,0 100%,0 0,100% 0,100% 100%,61% 100%,55% 40%,61% 0)';
-
     q('.figure-stage').append(im);
    }
    im.draggable=false;transform(p);
@@ -214,7 +225,11 @@ async function mountMannequin(root){
    };
   }
   if(layered)q('.layer-option').hidden=mode!==0;
-  const gaps=missing();
+  const gaps=gapsNow;
+  if(layered&&!mode){
+    q('.figure-note').textContent=(jacket==='open'?'Simulated opening shows the layer underneath. ':jacket==='off'?'Jacket hidden for comparison. The score still includes it. ':'Closed jacket covers the inner layer. ')+'Photo preview only. Fit may differ.';
+    return;
+  }
   q('.figure-note').textContent=(gaps.length?(mode===0?'Missing cutouts for ':'Original photos used for ')+gaps.map(p=>p.i.name).join(', ')+'. Trace a cutout under Adjust pieces. ':'')+(dress&&!mode?'One-piece preview hides separate bottoms. ':'')+(mode===0?'Your photo cutouts on a neutral base. Adjust placement below. Fit and drape may differ.':'Preview only. Fit and drape may differ.');
  }
  tabs.forEach((b,n)=>b.onclick=()=>show([0,3,1,2][n]));
@@ -270,4 +285,21 @@ async function wornPiece(host,p,done){
   }catch{finish('Could not separate clothing. Try Trace cutout.')}
  };
  worker.postMessage({type:'init'});
+}
+
+// Map the two front panels separately, retaining the center fastening on the
+// right. The opening is an approximation and never changes the closet image.
+function openJacket(im){
+ const w=im.naturalWidth,h=im.naturalHeight;
+ if(w<12||h<12)return;
+ const c=document.createElement('canvas');c.width=w;c.height=h;
+ const ctx=c.getContext('2d'),mid=Math.floor(w*.49);
+ for(let y=0;y<h;y++){
+  const t=y/h,spread=w*(.075+.068*Math.min(1,t*2.4));
+  const edge=w*(.007+.113*Math.pow(t,2));
+  const left=w/2-spread,right=w/2+spread;
+  ctx.drawImage(im,0,y,mid,1,edge,y,left-edge,1);
+  ctx.drawImage(im,mid,y,w-mid,1,right,y,w-edge-right,1);
+ }
+ im.src=c.toDataURL();
 }

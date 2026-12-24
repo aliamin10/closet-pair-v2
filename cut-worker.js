@@ -37,6 +37,14 @@ function isolate({data:d,width:w,height:h}){
      if(r<=limit||d[j]<50){d[j]=0;queue[b++]=p}
      else if(r<limit+4)d[j]*=(r-limit)/4;
    }
+   // A light matte around dark clothing often extends several pixels past
+   // the seam. Only relax the threshold when the center is clearly darker.
+   let dark=0,samples=0;
+   for(let y=Math.floor(h*.25);y<h*.75;y+=5)for(let x=Math.floor(w*.3);x<w*.7;x+=5){
+     const k=(y*w+x)*4;samples++;
+     if((d[k]+d[k+1]+d[k+2])/3<162)dark++;
+   }
+   if(Math.min(...bg)>225&&dark>samples*.56)limit=Math.max(limit,29);
    edge.forEach(add);
    while(a<b){const p=queue[a++];if(p%w)add(p-1);if(p%w<w-1)add(p+1);if(p>=w)add(p-w);if(p<n-w)add(p+w)}
  }
