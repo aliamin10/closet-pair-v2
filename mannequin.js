@@ -65,7 +65,7 @@ function positionGarment(im,i,women){
    width=Math.min(outer?610:590,Math.max(women?431:474,height*aspect));
    if(women)width*=.96; if(outer&&!long)width=Math.max(women?486:540,Math.min(570,width*1.09));
  }
- Object.assign(im.style,{left:(center-width/2)/10.24+'%',top:y/15.36+'%',width:width/10.24+'%',height:height/15.36+'%'});
+ Object.assign(im.style,{left:(center-width/2)/10.24+'%',top:y/15.36+'%',width:width/10.24+'%',height:height/15.36+'%',objectFit:'contain',objectPosition:'center top'});
 }
 function mannequinMarkup(list){
  return '<div class="mannequin" data-mannequin="'+esc(JSON.stringify(list.map(i=>i.id)))+'"><p class="muted">Preparing your look…</p></div>';
@@ -204,7 +204,6 @@ async function mountMannequin(root){
     im.onload=()=>{
       im.onload=null;
       positionGarment(im,p.i,onForm);
-      if(!isPreviewDress(p.i)) shapePreview(im,p.i,onForm);
     };
     if(im.complete&&im.naturalWidth)im.onload();
     q('.figure-stage').append(im);
@@ -216,7 +215,6 @@ async function mountMannequin(root){
     im.onpointermove=a=>{if(im.hasPointerCapture(a.pointerId)){p.x=a.clientX-x;p.y=a.clientY-y;transform(p)}};
    };
   }
-  if(!mode)installTurntable(board,root,women);
   const gaps=gapsNow;
   if(root.closest('#liveLayers')&&!mode){
     q('.figure-note').textContent='Fit and drape are approximate.';
