@@ -309,3 +309,13 @@ body:not(.reduce-motion) .studio-board img,body:not(.reduce-motion) .matchresult
 .layer-option:not([hidden]){display:grid;grid-template-columns:1fr 1fr 1.15fr;gap:4px;margin:6px 0 10px}
 .layer-option button{padding:6px 2px;font-size:.8rem;color:var(--ink);background:var(--white);border:1px solid var(--line)}
 .layer-option [aria-pressed=true]{color:white;background:var(--accent)}
+.layer-intro{margin:8px 0}
+.layer-pickers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.layer-pickers label{border-radius:14px;padding:12px 2px;background:var(--accent);color:var(--on-accent);margin:0;cursor:pointer}
+.layer-pickers small{display:block;font-size:.75rem;margin-top:4px}
+.layer-pickers strong{font-size:.94rem}
+#liveLayers .mode0{max-width:215px}
+#liveLayers .view-switch,#liveLayers .figure-controls{display:none}
+#liveLayers .figure-note{font-size:.78rem}
+#liveLayers .mannequin{margin:10px auto}
+#liveLayers .fit-select button,#liveLayers .layer-option button{padding:6px 10px;min-height:38px}

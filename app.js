@@ -119,7 +119,18 @@ const clearDevice=mountDevicePieces(body,update,selected,()=>{
 function update(){let count=boxes.filter(b=>b.checked).length+body.devicePieces.size;$('#selectedCount').textContent=count+' selected';$('#tryMatch').disabled=count<2||!!body.preparing;
 const quick=body.querySelector('#quickMatch');
 quick.disabled=$('#tryMatch').disabled;quick.hidden=!body.devicePieces.size;
-quick.textContent='Check match & try on ('+count+')';$('#checkResult').innerHTML='';boxes.forEach(b=>b.closest('label').classList.toggle('chosen',b.checked))}
+quick.textContent='Check match & try on ('+count+')';$('#checkResult').innerHTML='';
+const live=body.querySelector('#liveLayers');
+if(!body.preparing){
+ const pieces=[...selected(),...body.devicePieces.values()];
+ live.innerHTML=pieces.length?mannequinMarkup(pieces):'';
+ live.hidden=!pieces.length;
+ for(const field of body.querySelectorAll('[data-kind]')){
+  const chosen=pieces.some(i=>i.category===field.dataset.slot);
+  field.parentElement.querySelector('small').textContent=chosen?'Replace':field.dataset.slot==='bottom'?'Bottom':field.dataset.slot==='top'?'Top':'Outer layer';
+ }
+}
+boxes.forEach(b=>b.closest('label').classList.toggle('chosen',b.checked))}
 $('#autoMatch').onclick=async()=>{
 let button=$('#autoMatch'),result=$('#autoResults');
 button.disabled=true;button.textContent='Finding matches…';result.innerHTML='<p>Finding matches…</p>';
@@ -135,7 +146,7 @@ let r=suggestions[Number(b.dataset.auto)],ids=new Set(r.list.map(i=>i.id));
 if(r.list.some(i=>!boxes.some(b=>b.value===i.id))){
  checkPage();const inputs=[...main.querySelectorAll('.matchitem input')];inputs.forEach(b=>b.checked=ids.has(b.value));inputs[0]?.dispatchEvent(new Event('change'));showCheckResult(r.list,false);return;
 }
-clearDevice(false);boxes.forEach(box=>box.checked=ids.has(box.value));update();showCheckResult(r.list,false);
+clearDevice(false);boxes.forEach(box=>box.checked=ids.has(box.value));update();body.querySelector('#liveLayers').replaceChildren();showCheckResult(r.list,false);
 
 });
 };
@@ -143,6 +154,7 @@ boxes.forEach(b=>b.onchange=update);$('#clearMatch').onclick=()=>{boxes.forEach(
 $('#tryMatch').onclick=()=>{let list=[...selected(),...body.devicePieces.values()];if(list.length>=2){
  try{
  const result=body.querySelector('#checkResult');
+ body.querySelector('#liveLayers').replaceChildren();
  if(body.devicePieces.size)body.querySelector('#deviceResultSlot').append(result);
  else body.querySelector('.panel').append(result);
  showCheckResult(list,false)}catch(error){
@@ -289,16 +301,26 @@ function mountDevicePieces(body,update,selected,refresh){
  const panel=body.querySelector('.panel'),button=body.querySelector('#autoMatch');
  const temp=body.devicePieces=new Map();
  button.hidden=items.length<2;
- button.insertAdjacentHTML('beforebegin','<label class="button device-pick">Choose photos from device<input type="file" id="devicePhotos" accept="image/*" multiple></label><p class="muted">Use one photo per piece. Check the suggested categories and colors before matching.</p><label><input id="keepDevice" type="checkbox" checked> Save new photos to Closet on this device</label><p id="deviceStatus" role="status"></p><div id="deviceList"></div><button id="quickMatch" hidden disabled>Check match</button><div id="deviceResultSlot"></div>'+(items.length?'<h3>From your closet</h3>':''));
+ button.insertAdjacentHTML('beforebegin','<label class="button device-pick">Choose photos from device<input type="file" id="devicePhotos" accept="image/*" multiple></label><p class="muted">For multiple photos, check each category before matching.</p><label><input id="keepDevice" type="checkbox" checked> Save new photos to Closet on this device</label><p id="deviceStatus" role="status"></p><div id="deviceList"></div><button id="quickMatch" hidden disabled>Check match</button><div id="deviceResultSlot"></div>'+(items.length?'<h3>From your closet</h3>':''));
  const input=panel.querySelector('#devicePhotos'),status=panel.querySelector('#deviceStatus'),list=panel.querySelector('#deviceList');
  const keep=panel.querySelector('#keepDevice'),quick=panel.querySelector('#quickMatch');
+ const slots=[['Jeans','bottom','Bottom'],['Sweater','top','Top'],['Jacket','outerwear','Outer layer']];
+ const picker=input.closest('label');
+ picker.classList.add('secondary');
+ picker.insertAdjacentHTML('beforebegin',`<p class="layer-intro">Tap a piece to add a photo. The mannequin updates as you go.</p>
+ <div class="layer-pickers">${slots.map(([name,slot,hint])=>`<label class="device-pick"><strong>${name}</strong><small>${hint}</small><input type="file" accept="image/*" aria-label="Choose ${name} photo" data-kind="${name}" data-slot="${slot}"></label>`).join('')}</div>
+ <div id="liveLayers" hidden></div>`);
+ picker.firstChild.textContent='Other pieces or multiple photos';
+ picker.before(keep.closest('label'),status,quick);
+ const fields=[input,...panel.querySelectorAll('[data-kind]')];
  quick.onclick=()=>panel.querySelector('#tryMatch').click();
  const notice=()=>{const saved=[...temp.values()].filter(i=>!i.temporary).length;
  status.textContent=[saved?saved+' saved to Closet.':'',temp.size>saved?(temp.size-saved)+' temporary.':''].join(' ').trim()};
- const kinds={Top:'top',Bottom:'bottom',Jacket:'outerwear',Shoes:'shoes',Dress:'top',Skirt:'bottom',Shorts:'bottom','Long coat':'outerwear',Accessory:'accessory'};
- input.onchange=async()=>{
-  const files=Array.from(input.files||[]);if(!files.length)return;
-  const persist=keep.checked;input.disabled=true;keep.disabled=true;body.preparing=true;
+ const kinds={Top:'top',Bottom:'bottom',Jacket:'outerwear',Shoes:'shoes',Dress:'top',Skirt:'bottom',Shorts:'bottom','Long coat':'outerwear',Accessory:'accessory',Jeans:'bottom',Sweater:'top'};
+ for(const field of fields)field.onchange=async()=>{
+  const requested=field.dataset.kind;
+  const files=Array.from(field.files||[]);if(!files.length)return;
+  const persist=keep.checked;fields.forEach(f=>f.disabled=true);keep.disabled=true;body.preparing=true;
   panel.querySelector('#clearMatch').disabled=true;button.disabled=true;
   update();const added=[];
   try{
@@ -321,10 +343,19 @@ function mountDevicePieces(body,update,selected,refresh){
     try{color=detect(cut?await garmentCanvas(cut):c)||color}catch{}
     im.src='';c.width=c.height=1;
     const occupied=new Set([...selected(),...temp.values()].map(i=>i.category));
-    const name=Object.keys(kinds).find(k=>!occupied.has(kinds[k]))||'Accessory';
+    const name=requested||Object.keys(kinds).find(k=>!occupied.has(kinds[k]))||'Accessory';
     const i={id:uid(),category:kinds[name],name,color,photo,pattern:'solid',formality:'casual',temporary:true};
+    // Replace only the selected layer. Keep earlier closet photos intact.
+    if(requested){
+     for(const old of [...temp.values()])if(old.category===i.category){
+      temp.delete(old.id);
+      for(const row of list.children)if(row.dataset.piece===old.id){row.remove();break}
+     }
+     const ids=new Set(selected().filter(other=>other.category===i.category).map(other=>other.id));
+     body.querySelectorAll('.matchitem input').forEach(b=>{if(ids.has(b.value))b.checked=false});
+    }
     temp.set(i.id,i);added.push(i);
-    const row=document.createElement('div');row.className='device-row';
+    const row=document.createElement('div');row.className='device-row';row.dataset.piece=i.id;
     row.innerHTML='<img alt="Selected garment"><div><label>Garment<select>'+opts(Object.keys(kinds),name)+'</select></label><label>Color <input type="color" value="'+color+'"></label><button class="secondary">Remove</button></div>';
     row.querySelector('img').src=photo;
     const changed=async()=>{update();if(!i.temporary)try{await save()}catch{status.textContent='Could not save the latest edit. Check available device storage.'}};
@@ -349,7 +380,7 @@ function mountDevicePieces(body,update,selected,refresh){
   if(errors)status.textContent+=' '+errors+' could not open. Try JPEG or PNG.';
   if(failed)status.textContent+=' Saving failed. Check free space. You can still match these photos now.';
   }finally{
-    input.value='';input.disabled=false;keep.disabled=false;body.preparing=false;
+    field.value='';fields.forEach(f=>f.disabled=false);keep.disabled=false;body.preparing=false;
     panel.querySelector('#clearMatch').disabled=false;button.disabled=false;
     if(body.isConnected){button.hidden=items.length<2;update();if(items.length)body.querySelector('.emptyActions')?.remove()}
   }

@@ -11,7 +11,7 @@ function isolatePixels(pixels){
    };
    const timer=setTimeout(fail,6000);
    try{
-    cutWorker ||= new Worker('./cut-worker.js?v=38');
+    cutWorker ||= new Worker('./cut-worker.js?v=39');
     cutWorker.onerror=fail;
     cutWorker.onmessage=e=>{clearTimeout(timer);resolve(e.data);idleCut=setTimeout(()=>{cutWorker?.terminate();cutWorker=null},15000)};
     cutWorker.postMessage(pixels);
@@ -212,7 +212,7 @@ async function mountMannequin(root){
         // Keep the sweater inside the jacket without discarding its neckline.
         Object.assign(im.style,{left:'33%',top:'13.8%',width:'33%',height:'29%',clipPath:'polygon(12% 0,88% 0,92% 95%,8% 95%)'});
       }
-      if(open)openJacket(im);
+      if(!isPreviewDress(p.i)) shapePreview(im,p.i,onForm,inner,open);
     };
     if(im.complete&&im.naturalWidth)im.onload();
     q('.figure-stage').append(im);
@@ -228,6 +228,10 @@ async function mountMannequin(root){
   const gaps=gapsNow;
   if(layered&&!mode){
     q('.figure-note').textContent=(jacket==='open'?'Simulated opening shows the layer underneath. ':jacket==='off'?'Jacket hidden for comparison. The score still includes it. ':'Closed jacket covers the inner layer. ')+'Photo preview only. Fit may differ.';
+    return;
+  }
+  if(root.closest('#liveLayers')&&!mode){
+    q('.figure-note').textContent='Photo preview only. Fit and drape may differ.';
     return;
   }
   q('.figure-note').textContent=(gaps.length?(mode===0?'Missing cutouts for ':'Original photos used for ')+gaps.map(p=>p.i.name).join(', ')+'. Trace a cutout under Adjust pieces. ':'')+(dress&&!mode?'One-piece preview hides separate bottoms. ':'')+(mode===0?'Your photo cutouts on a neutral base. Adjust placement below. Fit and drape may differ.':'Preview only. Fit and drape may differ.');
@@ -287,19 +291,76 @@ async function wornPiece(host,p,done){
  worker.postMessage({type:'init'});
 }
 
-// Map the two front panels separately, retaining the center fastening on the
-// right. The opening is an approximation and never changes the closet image.
-function openJacket(im){
- const w=im.naturalWidth,h=im.naturalHeight;
- if(w<12||h<12)return;
+// Use horizontal strips to keep photographed seams and texture while
+// bringing the cuffs and trouser legs in toward the form's pose.
+function shapePreview(im,item,women,inner,open){
+ const w=im.naturalWidth,h=im.naturalHeight,ratio=w/h;
+ const coat=item.category==='outerwear'&&!/coat|parka|trench/i.test(item.name);
+ const knit=item.category==='top'&&!/crop|tank|vest/i.test(item.name)&&ratio>.70&&ratio<1.08;
+ const pants=item.category==='bottom'&&!/short|skirt/i.test(item.name)&&ratio<.61;
+ if(w<24||h<24||!(pants||knit||coat||open))return;
  const c=document.createElement('canvas');c.width=w;c.height=h;
- const ctx=c.getContext('2d'),mid=Math.floor(w*.49);
+ const ctx=c.getContext('2d');
+ const center=women?504:501;
+ function frame(width,y,height){
+  Object.assign(im.style,{left:(center-width/2)/10.24+'%',width:width/10.24+'%',top:y/15.36+'%',height:height/15.36+'%'});
+ }
+ if(pants)frame(women?356:352,women?522:558,women?864:833);
+ if(coat)frame(women?510:556,180,women?575:590);
+ if(knit)frame(women?495:547,199,women?548:560);
+ if(inner&&knit)im.style.clipPath='inset(0 29% 0 29%)';
+ const mid=Math.floor(w*.5);
  for(let y=0;y<h;y++){
-  const t=y/h,spread=w*(.075+.068*Math.min(1,t*2.4));
-  const edge=w*(.007+.113*Math.pow(t,2));
-  const left=w/2-spread,right=w/2+spread;
-  ctx.drawImage(im,0,y,mid,1,edge,y,left-edge,1);
-  ctx.drawImage(im,mid,y,w-mid,1,right,y,w-edge-right,1);
+  const t=y/h;
+  if(pants){
+   const bend=Math.max(0,(t-.24)/.76);
+   const inset=w*(.012+.071*bend);
+   const overlap=w*.036*bend;
+   ctx.drawImage(im,2,y,mid-2,1,inset,y,mid-inset+overlap,1);
+   ctx.drawImage(im,mid,y,w-mid-2,1,mid-overlap,y,w-mid-inset+overlap,1);
+   continue;
+  }
+  // Keep a shallow opening at the collar, wider at the hem.
+  const edge=w*(coat? .101*t*t : .118*t*t);
+  const gap=open?w*(.084+.045*Math.min(1,t*3)+.037*t*t):0;
+  const lining=open?w*(.045+.054*Math.max(0,1-t*4)):0;
+  ctx.drawImage(im,0,y,mid-lining,1,edge,y,mid-gap-edge,1);
+  ctx.drawImage(im,mid+lining,y,w-mid-lining,1,mid+gap,y,w-mid-gap-edge,1);
+ }
+ if(coat||pants){
+  // Feather neutral studio shadows that cling to the outside of the cutout.
+  const pic=ctx.getImageData(0,0,w,h), d=pic.data;
+  const clean=(x,y)=>{
+   const k=4*(y*w+x);
+   if(!d[k+3])return true;
+   if(Math.min(d[k],d[k+1],d[k+2])<146||Math.max(d[k],d[k+1],d[k+2])-Math.min(d[k],d[k+1],d[k+2])>12)return false;
+   d[k+3]=0;return true;
+  };
+  let dark=0;
+  for(let k=0;k<d.length;k+=16)if(d[k+3]>200&&d[k]<145)dark++;
+  if(dark>w*h*.06){
+   for(let x=0;x<w;x++)for(let y=h-1;y>=h*.965&&clean(x,y);y--){}
+   for(let y=0;y<h;y++)for(const dir of [1,-1]){
+    let x=dir>0?0:w-1;
+    while(x>=0&&x<w&&clean(x,y))x+=dir;
+   }
+   ctx.putImageData(pic,0,0);
+  }
+ }
+ if(knit){
+  ctx.globalCompositeOperation='destination-out';
+  ctx.beginPath();ctx.ellipse(w*.5,0,w*.096,h*.104,0,0,2*Math.PI);ctx.fill();
+ }
+ // Subtle contact shading down the sides and underneath outer layers.
+ ctx.globalCompositeOperation='source-atop';
+ const shade=ctx.createLinearGradient(0,0,w,0);
+ for(const [x,a] of [[0,.2],[.1,0],[.19,.15],[.27,.04],[.5,0],[.73,.04],[.81,.16],[.9,0],[1,.2]])
+  shade.addColorStop(x,'rgba(30,19,14,'+a+')');
+ ctx.fillStyle=shade;ctx.fillRect(0,0,w,h);
+ if(pants){
+  const shadow=ctx.createLinearGradient(0,h*.15,0,h*.31);
+  shadow.addColorStop(0,'rgba(20,10,6,.36)');shadow.addColorStop(1,'rgba(20,10,6,0)');
+  ctx.fillStyle=shadow;ctx.fillRect(0,0,w,h);
  }
  im.src=c.toDataURL();
 }

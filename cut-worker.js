@@ -1,6 +1,13 @@
 // Estimate each edge's backdrop from nearby border samples, then remove only
 // connected pixels. A conservative rejection leaves the original available.
-function isolate({data:d,width:w,height:h}){
+function isolate(pixels){
+ const original=pixels.data.slice();
+ const box=connectedCutout(pixels);
+ if(box)return box;
+ pixels.data.set(original);
+ return paleStudioCutout(pixels);
+}
+function connectedCutout({data:d,width:w,height:h}){
  const n=w*h,edge=[],queue=new Int32Array(n),seen=new Uint8Array(n);
  for(let x=0;x<w;x++)edge.push(x,n-w+x);
  for(let y=1;y<h-1;y++)edge.push(y*w,y*w+w-1);
@@ -70,3 +77,48 @@ if(typeof document==="undefined")self.onmessage=({data})=>{
  const box=isolate(data);
  self.postMessage({box,data},[data.data.buffer]);
 };
+
+// Low contrast studio photos can have a brighter, warmer knit than the
+// surrounding grey paper. Compare against the sides of each scan line.
+function paleStudioCutout({data:d,width:w,height:h}){
+ const mask=new Uint8Array(w*h);
+ let votes=0,rows=0,light=0,total=0;
+ for(let y=Math.floor(h*.32);y<h*.68;y+=3)for(let x=Math.floor(w*.3);x<w*.7;x+=3){
+  const k=4*(y*w+x);total++;
+  if(d[k]>175&&d[k+1]>165&&d[k+2]>150&&d[k+3]>240)light++;
+ }
+ if(light<.85*total)return null;
+ for(let y=0;y<h;y++){
+  const row=y*w, k=row*4, end=k+4*(w-1);
+  if(d[k+3]<240||d[end+3]<240||Math.min(d[k],d[end])<170)continue;
+  rows++;
+  for(let x=2;x<w-2;x++){
+   const j=k+4*x, t=x/w;
+   const red=d[k]*(1-t)+d[end]*t, blue=d[k+2]*(1-t)+d[end+2]*t;
+   const warmth=d[j]-d[j+2]-red+blue;
+   if(d[j]>162 && (warmth>6 || (d[j]-red>10 && warmth>2))){
+    mask[row+x]=1;votes++;
+   }
+  }
+ }
+ if(rows<h*.92||votes<w*h*.06||votes>w*h*.57)return null;
+ let left=w,right=0,top=h,bottom=0;
+ const bounds=[];
+ for(let y=2;y<h-2;y++){
+  let l=w,r=0;
+  for(let x=2;x<w-2;x++){
+   let count=0;
+   for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)count+=mask[(y+dy)*w+x+dx];
+   if(count>=16){l=Math.min(l,x);r=x}
+  }
+  if(r-l<w*.09||l<w*.02||r>w*.98)continue;
+  bounds[y]=[l,r];top=Math.min(top,y);bottom=y;
+  left=Math.min(l,left);right=Math.max(r,right);
+ }
+ if(top<h*.025||bottom>h*.975||bottom-top<h*.23||right-left<w*.24||bounds.filter(Boolean).length<(bottom-top)*.93)return null;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const b=bounds[y];
+  if(!b||x<b[0]||x>b[1]||(y>top+.88*(bottom-top)&&!mask[y*w+x]&& !mask[(y-1)*w+x]&&!mask[y*w+x+1]))d[(y*w+x)*4+3]=0;
+ }
+ return [left,top,right-left+1,bottom-top+1];
+}
