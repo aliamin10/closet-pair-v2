@@ -14,7 +14,10 @@ function isWarmNeutral(h,s,v){return h>=20&&h<=70&&s>=.12&&s<=.45&&v>.55}
 function family(hex){
   let [h,s,v]=hsv(hex),[r,g,b]=rgb(hex),hi=Math.max(r,g,b),chroma=hi-Math.min(r,g,b);
   // Dark dyed fabric can retain meaningful hue even below 16% brightness.
-  const darkChroma=v<.22&&hi>=20&&chroma>=6&&s>=.16;
+  // Perceived color strength (Lab) keeps muted dark fabric from reading as charcoal.
+  // Dark greens need less of it than dark blues or browns, which grays often drift toward.
+  const lab=colorLab(r,g,b),strength=Math.hypot(lab[1],lab[2]);
+  const darkChroma=(v<.22&&hi>=20&&chroma>=6&&s>=.16)||lab[0]<42&&hi>=20&&s>=.1&&strength>=(h>=75&&h<195?3.8:8);
   if((v<.16&&!darkChroma)||s<.12||isWarmNeutral(h,s,v)||(s<.18&&!darkChroma&&!(h>=20&&h<=70)))return 'neutral';
   return h<18||h>=345?'red':h<48?'orange':h<70?'yellow':h<165?'green':h<200?'teal':h<255?'blue':h<290?'purple':'pink';
 }
