@@ -1,4 +1,4 @@
-# Closet Pair v30
+# Closet Pair v32
 
 A phone-first, offline wardrobe and outfit checker.
 

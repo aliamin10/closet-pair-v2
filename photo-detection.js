@@ -96,7 +96,7 @@ function mountPhotoCheck(body) {
   function startWorker(){
     if(!window.Worker||!window.createImageBitmap){fallback('Automatic detection is unavailable.');return}
     try{
-      worker=new Worker('./vision-worker.js?v=30');model='loading';
+      worker=new Worker('./vision-worker.js?v=32');model='loading';
       timer=setTimeout(()=>fallback('The detector took too long to load.'),60000);
       worker.onerror=()=>fallback('The clothing detector could not start.');
       worker.onmessage=({data})=>{
@@ -197,7 +197,7 @@ function mountPhotoCheck(body) {
     const sh=Math.max(1,Math.min(original.height-sy,Math.round(box.h*original.height)));
     const scale=Math.min(1,640/Math.max(sw,sh));
     canvas.width=base.width=Math.max(1,Math.round(sw*scale));canvas.height=base.height=Math.max(1,Math.round(sh*scale));
-    base.getContext('2d').drawImage(original,sx,sy,sw,sh,0,0,base.width,base.height);
+    base.getContext('2d').drawImage(original,sx,sy,sw,sh,0,0,base.width,base.height);window.shareSource=base;
     mask=null;fullMask=null;split=null;colors=[];paletteEntries=[];spots=[];confirm.checked=false;mode='auto';hasPhoto=true;
     editor.hidden=true;canvas.hidden=false;controls.hidden=false;paint();
     if(model==='failed'){stopWorker();startWorker()}
