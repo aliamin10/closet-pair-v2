@@ -42,7 +42,7 @@ function mountCopyLook(body){
     if(!window.Worker||!window.createImageBitmap){manual('Automatic detection is unavailable.');return}
     status.textContent='Loading the on-device clothing detector…';
     try{
-      worker=new Worker('./vision-worker.js?v=36');
+      worker=new Worker('./vision-worker.js?v=37');
       timeout=setTimeout(()=>{if(id===generation)manual('Detection timed out.')},60000);
       worker.onerror=()=>{if(id===generation)manual('The detector could not start.')};
       worker.onmessage=async({data})=>{

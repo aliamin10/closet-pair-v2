@@ -7,7 +7,7 @@ function isolatePixels(pixels){
    const fail=()=>{clearTimeout(timer);cutWorker?.terminate();cutWorker=null;resolve(null)};
    const timer=setTimeout(fail,6000);
    try{
-    cutWorker ||= new Worker('./cut-worker.js?v=36');
+    cutWorker ||= new Worker('./cut-worker.js?v=37');
     cutWorker.onerror=fail;
     cutWorker.onmessage=e=>{clearTimeout(timer);resolve(e.data);idleCut=setTimeout(()=>{cutWorker?.terminate();cutWorker=null},15000)};
     cutWorker.postMessage(pixels,[pixels.data.buffer]);
@@ -39,14 +39,29 @@ function makeCutout(src){
  cutoutCache.set(src,task);return task;
 }
 function isPreviewDress(i){return /\b(dress|gown|jumpsuit|romper)\b/i.test(i.name)&&! /\bdress (shirt|shoes|pants|trousers)\b/i.test(i.name)}
-function garmentBox(i){
+// Positions are relative to the photographed forms' 1024 × 1536 frame.
+// Fit the actual image, including the sleeves and hem, without recoloring.
+function positionGarment(im,i,women){
+ const aspect=im.naturalWidth/im.naturalHeight;
  const has=re=>re.test(i.name.toLowerCase());
- if(isPreviewDress(i))return [45,18,150,has(/mini/)?201:283];
- if(i.category==='bottom')return has(/skirt|shorts/)?[56,132,128,has(/short|mini/)?85:155]:[58,132,124,217];
- if(i.category==='shoes')return [49,338,142,57];
- if(i.category==='outerwear')return has(/coat|trench|parka/)?[26,16,188,246]:[24,15,192,159];
- if(i.category==='accessory')return [0,0,60,60];
- return has(/hood|sweater|jumper|knit/)?[31,12,178,145]:[37,22,166,126];
+ let width,height,y,center=women?504:500;
+ if(isPreviewDress(i)){
+   height=has(/mini/)?670:has(/maxi|gown|jumpsuit/)?1160:960;
+   width=Math.max(440,Math.min(680,height*aspect));y=218;
+ }else if(i.category==='bottom'){
+   y=women?515:555;
+   height=has(/shorts|mini/)?340:has(/skirt/)?(has(/maxi/)?850:610):women?865:830;
+   width=has(/skirt/)?Math.min(650,Math.max(350,height*aspect)):Math.min(450,Math.max(355,height*aspect));
+ }else if(i.category==='shoes'){
+   width=women?264:330;height=150;y=women?1350:1318;
+ }else{
+   const outer=i.category==='outerwear',long=outer&&has(/coat|trench|parka/);
+   y=outer?193:212;
+   height=long?835:outer?(women?541:554):has(/crop/)?290:aspect<1.04?535:457;
+   width=Math.min(outer?610:590,Math.max(women?431:474,height*aspect));
+   if(women)width*=.96; if(outer&&!long)width*=1.09;
+ }
+ Object.assign(im.style,{left:(center-width/2)/10.24+'%',top:y/15.36+'%',width:width/10.24+'%',height:height/15.36+'%'});
 }
 function mannequinMarkup(list){
  return '<div class="mannequin" data-mannequin="'+esc(JSON.stringify(list.map(i=>i.id)))+'"><p class="muted">Preparing your look…</p></div>';
@@ -78,7 +93,7 @@ async function tracePiece(host,p,done){
 }
 async function mountMannequin(root){
  if(root.dataset.mounted)return;root.dataset.mounted='1';
- const list=JSON.parse(root.dataset.mannequin).map(id=>items.find(i=>i.id===id)).filter(Boolean);
+ const list=JSON.parse(root.dataset.mannequin).map(id=>items.find(i=>i.id===id)||root.closest('#checkBody')?.devicePieces?.get(id)).filter(Boolean);
  const order=['bottom','shoes','top','outerwear','accessory'];
  const pieces=list.map(i=>({i,x:0,y:0,s:1})).sort((a,b)=>order.indexOf(a.i.category)-order.indexOf(b.i.category));
  for(const p of pieces){if(!root.isConnected)return;p.src=p.initial=await makeCutout(p.i.photo)}
@@ -87,26 +102,55 @@ async function mountMannequin(root){
  const dress=pieces.some(p=>isPreviewDress(p.i));
  const visible=p=>!dress||p.i.category!=='bottom'||isPreviewDress(p.i);
  const missing=()=>pieces.filter(p=>visible(p)&&!p.src);
- root.innerHTML='<div class="view-switch"><button>Studio</button><button>Cutouts</button><button>Lookbook</button><button>Photos</button></div><div class="studio-board"></div><p class="muted figure-note"></p><details class="figure-controls"><summary>Adjust pieces &amp; cutouts</summary><label>Piece<select></select></label><div class="figure-move"><button aria-label="Move left">←</button><button aria-label="Move up">↑</button><button aria-label="Move down">↓</button><button aria-label="Move right">→</button></div><label>Size<input type="range" min="45" max="175" value="100"></label><div class="actions"><button>Bring forward</button><button>Trace cutout</button><button>Reset piece</button><button>Worn photo</button></div><div class="trace-host"></div></details>';
+ root.innerHTML='<div class="view-switch"><button>Try on</button><button>Colors</button><button>Lookbook</button><button>Photos</button></div><div class="studio-board"></div><p class="muted figure-note"></p><details class="figure-controls"><summary>Adjust pieces &amp; cutouts</summary><label>Piece<select></select></label><div class="figure-move"><button data-move="left" aria-label="Move left">←</button><button aria-label="Move up">↑</button><button aria-label="Move down">↓</button><button aria-label="Move right">→</button></div><label>Size<input type="range" min="45" max="175" value="100"></label><div class="actions"><button>Bring forward</button><button>Trace cutout</button><button>Reset piece</button><button>Worn photo</button></div><div class="trace-host"></div></details>';
  const q=s=>root.querySelector(s),board=q('.studio-board'),select=q('select'),size=q('input'),tabs=[...root.querySelectorAll('.view-switch button')];
  const current=()=>pieces[+select.value];
  if(layered){
-   q('.figure-note').insertAdjacentHTML('beforebegin','<label class="layer-option"><input type="checkbox" checked> Simulate an open jacket</label>');
+   q('.figure-note').insertAdjacentHTML('beforebegin','<label class="layer-option"><input type="checkbox"> Simulate an open jacket</label>');
    q('.layer-option input').onchange=()=>show(0);
  }
  pieces.forEach((p,n)=>{p.z=n+1;select.add(new Option(p.i.name,n))});
  function transform(p){if(p.el){p.el.style.transform='translate('+p.x+'px,'+p.y+'px) scale('+p.s+')';p.el.style.zIndex=p.z}}
  function choose(p){select.value=pieces.indexOf(p);size.value=p.s*100}
- let mode=pieces.every(p=>p.i.category==="accessory")?1:3;
+ let women=fittingPreference==='blouse';
+ let mode=pieces.every(p=>p.i.category==='accessory')?1:0;
+ const switcher=document.createElement('div');switcher.className='fit-select';
+ switcher.innerHTML='<button>Women</button><button>Men</button>';
+ board.before(switcher);
+ const bodyButtons=[...switcher.children];
+ bodyButtons.forEach((button,n)=>button.onclick=()=>{
+   women=n===0;fittingPreference=women?'blouse':'shirt';
+   try{localStorage.setItem('cp-form',fittingPreference)}catch{}
+   show(0);
+ });
  function show(next){
-  mode=next;tabs.forEach((b,n)=>b.setAttribute('aria-pressed',[3,0,1,2][n]===mode));
+  mode=next;tabs.forEach((b,n)=>b.setAttribute('aria-pressed',[0,3,1,2][n]===mode));
+  switcher.hidden=mode!==0;
+  bodyButtons.forEach((b,n)=>b.setAttribute('aria-pressed',women===(n===0)));
   board.className='studio-board mode'+mode;board.replaceChildren();
   q('.figure-controls').hidden=mode===3;
   if(mode===3){
     if(layered)q('.layer-option').hidden=true;
     mountFitting(board,pieces,q('.figure-note'));return;
   }
-  if(!mode)board.innerHTML='<div class="figure-stage"><div class="tailor"></div></div><div class="figure-accessories"></div>';
+  if(!mode){
+    board.innerHTML='<div class="figure-stage"><img class="base-form" alt="Studio mannequin"></div><div class="figure-accessories"></div>';
+    const base=q('.base-form');
+    base.src=women?'./form-women.png':'./form-men.png';
+    // Keep the form's hands in front of wide hems, using the original pixels.
+    const outlines=women?[
+     [[325,734],[355,733],[363,756],[367,808],[359,811],[349,778],[347,804],[366,841],[365,858],[339,833],[322,790]],
+     [[653,734],[682,737],[684,787],[669,826],[645,857],[640,847],[659,814],[656,781],[648,810],[641,806],[644,764]]
+    ]:[
+     [[306,750],[338,746],[349,765],[359,824],[352,830],[340,796],[341,824],[360,859],[355,870],[323,846],[306,803]],
+     [[663,745],[692,750],[692,797],[680,833],[652,864],[644,868],[644,858],[665,820],[662,794],[649,827],[643,823],[650,766]]
+    ];
+    for(const points of outlines){
+      const hand=base.cloneNode();hand.alt='';hand.classList.add('form-hand');
+      hand.style.clipPath='polygon('+points.map(([x,y])=>x/10.24+'% '+y/15.36+'%').join(',')+')';
+      base.after(hand);
+    }
+  }
   for(const p of pieces){
    p.el=null;
    if(!mode&&(!visible(p)||!p.src))continue;
@@ -120,9 +164,12 @@ async function mountMannequin(root){
    p.el=im;
    if(p.i.category==='accessory'){im.className='figure-accessory';q('.figure-accessories').append(im)}
    else{
-    const [x,y,w,h]=garmentBox(p.i);im.className='figure-piece';
+    im.className='figure-piece';
+    const onForm=women;
+    im.onload=()=>positionGarment(im,p.i,onForm);
+    if(im.complete&&im.naturalWidth)im.onload();
     if(p.i.category==='outerwear'&&q('.layer-option input')?.checked)im.style.clipPath='polygon(0 0,39% 0,45% 40%,39% 100%,0 100%,0 0,100% 0,100% 100%,61% 100%,55% 40%,61% 0)';
-    Object.assign(im.style,{left:x/2.4+'%',top:y/4.1+'%',width:w/2.4+'%',height:h/4.1+'%'});
+
     q('.figure-stage').append(im);
    }
    im.draggable=false;transform(p);
@@ -134,18 +181,28 @@ async function mountMannequin(root){
   }
   if(layered)q('.layer-option').hidden=mode!==0;
   const gaps=missing();
-  q('.figure-note').textContent=(gaps.length?(mode===0?'Missing cutouts for ':'Original photos used for ')+gaps.map(p=>p.i.name).join(', ')+'. Trace a cutout under Adjust pieces. ':'')+(dress&&!mode?'One-piece preview hides separate bottoms. ':'')+'Preview only. Fit and drape may differ.';
+  root.querySelector('.repair-list')?.remove();
+  if(mode===0&&gaps.length){
+    const repair=document.createElement('div');repair.className='repair-list';
+    for(const p of gaps){
+      const btn=document.createElement('button');btn.textContent='Trace '+p.i.name;
+      btn.onclick=()=>{choose(p);q('details').open=true;trace.click();q('details').scrollIntoView({block:'start'})};
+      repair.append(btn);
+    }
+    board.after(repair);
+  }
+  q('.figure-note').textContent=(gaps.length?(mode===0?'Missing cutouts for ':'Original photos used for ')+gaps.map(p=>p.i.name).join(', ')+'. Trace a cutout under Adjust pieces. ':'')+(dress&&!mode?'One-piece preview hides separate bottoms. ':'')+(mode===0?'Your photo cutouts on a neutral base. Adjust placement below. Fit and drape may differ.':'Preview only. Fit and drape may differ.');
  }
- tabs.forEach((b,n)=>b.onclick=()=>show([3,0,1,2][n]));
+ tabs.forEach((b,n)=>b.onclick=()=>show([0,3,1,2][n]));
  select.onchange=()=>{choose(current());q('.trace-host').replaceChildren()};
  root.querySelectorAll('details button').forEach(b=>b.className='secondary');
  root.querySelectorAll('.figure-move button').forEach((b,n)=>b.onclick=()=>{const p=current();if(mode)show(0);p.x+=[-4,0,0,4][n];p.y+=[0,-4,4,0][n];transform(p)});
  size.oninput=()=>{if(mode)show(0);current().s=size.value/100;transform(current())};
  const [front,trace,reset,worn]=root.querySelectorAll('details .actions button');
  front.onclick=()=>{if(mode)show(0);current().z=Math.max(...pieces.map(p=>p.z))+1;transform(current())};
- worn.onclick=()=>wornPiece(q('.trace-host'),current(),()=>show(missing().length?1:0)).catch(()=>note('Try tracing the original instead.'));
- trace.onclick=()=>tracePiece(q('.trace-host'),current(),()=>show(missing().length?1:0)).catch(()=>note('Could not open the original photo.'));
- reset.onclick=()=>{const p=current();Object.assign(p,{s:1,x:0,y:0,z:+select.value+1,src:p.initial});choose(p);q('.trace-host').replaceChildren();show(missing().length?1:0)};
+ worn.onclick=()=>wornPiece(q('.trace-host'),current(),()=>show(0)).catch(()=>note('Try tracing the original instead.'));
+ trace.onclick=()=>tracePiece(q('.trace-host'),current(),()=>show(0)).catch(()=>note('Could not open the original photo.'));
+ reset.onclick=()=>{const p=current();Object.assign(p,{s:1,x:0,y:0,z:+select.value+1,src:p.initial});choose(p);q('.trace-host').replaceChildren();show(0)};
  choose(missing()[0]||pieces[0]);show(mode);
 }
 const figureVisibility=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
@@ -168,7 +225,7 @@ figureObserver.observe(document.body,{childList:true,subtree:true});
 // labels all clothing together, so the user still chooses the garment.
 async function wornPiece(host,p,done){
  const c=await garmentCanvas(p.i.photo),ctx=c.getContext('2d');
- const worker=new Worker('./vision-worker.js?v=36');
+ const worker=new Worker('./vision-worker.js?v=37');
  const message=document.createElement('p');message.textContent='Looking for worn clothing…';host.replaceChildren(message);
  const finish=text=>{clearTimeout(timer);worker.terminate();message.textContent=text};
  const timer=setTimeout(()=>finish('Detector unavailable. Try tracing instead.'),30000);
