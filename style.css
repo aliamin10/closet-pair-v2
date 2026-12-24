@@ -306,16 +306,28 @@ body:not(.reduce-motion) .studio-board img,body:not(.reduce-motion) .matchresult
 #quickMatch[hidden]{display:none}
 #deviceStatus:not(:empty){font-weight:650;color:var(--accent-dark);padding:8px 0}
 #keepDevice{width:20px;height:20px;vertical-align:middle}
-.layer-option:not([hidden]){display:grid;grid-template-columns:1fr 1fr 1.15fr;gap:4px;margin:6px 0 10px}
-.layer-option button{padding:6px 2px;font-size:.8rem;color:var(--ink);background:var(--white);border:1px solid var(--line)}
-.layer-option [aria-pressed=true]{color:white;background:var(--accent)}
-.layer-intro{margin:8px 0}
-.layer-pickers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
-.layer-pickers label{border-radius:14px;padding:12px 2px;background:var(--accent);color:var(--on-accent);margin:0;cursor:pointer}
-.layer-pickers small{display:block;font-size:.75rem;margin-top:4px}
-.layer-pickers strong{font-size:.94rem}
-#liveLayers .mode0{max-width:215px}
+
+#liveLayers .mode0{max-width:316px}
 #liveLayers .view-switch,#liveLayers .figure-controls{display:none}
 #liveLayers .figure-note{font-size:.78rem}
 #liveLayers .mannequin{margin:10px auto}
-#liveLayers .fit-select button,#liveLayers .layer-option button{padding:6px 10px;min-height:38px}
+#liveLayers .fit-select button{padding:6px 10px;min-height:38px}
+.studio-board.mode0{background:transparent;gap:10px;align-items:center}
+.mode0 .figure-stage{border-radius:14px;min-width:0;align-self:center}
+.mode0 .figure-accessories{position:static;flex:0 0 31%;width:31%;max-width:31%;gap:8px;max-height:380px;overflow:auto}
+.mode0 .figure-accessories figure{width:100%;border:1px solid var(--line);background:var(--white);border-radius:12px;overflow:hidden}
+.mode0 .figure-accessories .figure-accessory{aspect-ratio:4/5;max-height:160px;object-fit:contain;filter:none;border-radius:0}
+.mode0 .figure-accessories figcaption{padding:6px 3px;text-align:center;font-size:.79rem;color:var(--ink);overflow-wrap:anywhere}
+.mode0 .figure-stage{touch-action:pan-y pinch-zoom;cursor:ew-resize;user-select:none;-webkit-user-select:none;background:#e6dbd0}
+.figure-stage img{-webkit-user-drag:none}
+.turn-surface{position:absolute;inset:0;width:100%;height:100%;z-index:90;pointer-events:none}
+.turn-surface[hidden],.turn-controls[hidden]{display:none}
+.turn-controls{display:grid;grid-template-columns:44px 130px 44px;align-items:center;justify-content:center;gap:2px;margin:10px auto}
+.turn-controls button{min-height:44px;background:transparent;color:var(--ink);padding:0;box-shadow:none;font-weight:600;border:0}
+.turn-controls button:nth-child(2){font-size:.73rem;letter-spacing:.085em;text-transform:uppercase}
+.turn-controls button:not(:nth-child(2)){border:1px solid var(--line);border-radius:50%;font:25px Georgia,serif;line-height:1}
+.turn-controls small{grid-column:1/-1;text-align:center;font-size:.72rem;margin-top:5px}
+.mode0 .figure-piece{filter:drop-shadow(0 2px 1.3px #32231842)}
+.mode0 .figure-accessories figcaption{font:500 .7rem/1.45 system-ui;letter-spacing:.09em;text-transform:uppercase;padding:9px 3px}
+.mannequin .fit-select button{border-radius:0;border-bottom:2px solid transparent;letter-spacing:.06em}
+.mannequin .fit-select [aria-pressed=true]{background:transparent;color:var(--ink);border-color:currentColor}

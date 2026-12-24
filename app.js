@@ -125,10 +125,7 @@ if(!body.preparing){
  const pieces=[...selected(),...body.devicePieces.values()];
  live.innerHTML=pieces.length?mannequinMarkup(pieces):'';
  live.hidden=!pieces.length;
- for(const field of body.querySelectorAll('[data-kind]')){
-  const chosen=pieces.some(i=>i.category===field.dataset.slot);
-  field.parentElement.querySelector('small').textContent=chosen?'Replace':field.dataset.slot==='bottom'?'Bottom':field.dataset.slot==='top'?'Top':'Outer layer';
- }
+
 }
 boxes.forEach(b=>b.closest('label').classList.toggle('chosen',b.checked))}
 $('#autoMatch').onclick=async()=>{
@@ -301,26 +298,19 @@ function mountDevicePieces(body,update,selected,refresh){
  const panel=body.querySelector('.panel'),button=body.querySelector('#autoMatch');
  const temp=body.devicePieces=new Map();
  button.hidden=items.length<2;
- button.insertAdjacentHTML('beforebegin','<label class="button device-pick">Choose photos from device<input type="file" id="devicePhotos" accept="image/*" multiple></label><p class="muted">For multiple photos, check each category before matching.</p><label><input id="keepDevice" type="checkbox" checked> Save new photos to Closet on this device</label><p id="deviceStatus" role="status"></p><div id="deviceList"></div><button id="quickMatch" hidden disabled>Check match</button><div id="deviceResultSlot"></div>'+(items.length?'<h3>From your closet</h3>':''));
+ button.insertAdjacentHTML('beforebegin','<label class="button device-pick">Choose photos from device<input type="file" id="devicePhotos" accept="image/*" multiple></label><p class="muted">Check the categories below. The mannequin wears one top and one bottom. Extras appear beside it.</p><label><input id="keepDevice" type="checkbox" checked> Save new photos to Closet on this device</label><p id="deviceStatus" role="status"></p><div id="deviceList"></div><button id="quickMatch" hidden disabled>Check match</button><div id="deviceResultSlot"></div>'+(items.length?'<h3>From your closet</h3>':''));
  const input=panel.querySelector('#devicePhotos'),status=panel.querySelector('#deviceStatus'),list=panel.querySelector('#deviceList');
  const keep=panel.querySelector('#keepDevice'),quick=panel.querySelector('#quickMatch');
- const slots=[['Jeans','bottom','Bottom'],['Sweater','top','Top'],['Jacket','outerwear','Outer layer']];
  const picker=input.closest('label');
- picker.classList.add('secondary');
- picker.insertAdjacentHTML('beforebegin',`<p class="layer-intro">Tap a piece to add a photo. The mannequin updates as you go.</p>
- <div class="layer-pickers">${slots.map(([name,slot,hint])=>`<label class="device-pick"><strong>${name}</strong><small>${hint}</small><input type="file" accept="image/*" aria-label="Choose ${name} photo" data-kind="${name}" data-slot="${slot}"></label>`).join('')}</div>
- <div id="liveLayers" hidden></div>`);
- picker.firstChild.textContent='Other pieces or multiple photos';
- picker.before(keep.closest('label'),status,quick);
- const fields=[input,...panel.querySelectorAll('[data-kind]')];
+ picker.after(keep.closest('label'),status,quick);
+ quick.insertAdjacentHTML('beforebegin','<div id="liveLayers" hidden></div>');
  quick.onclick=()=>panel.querySelector('#tryMatch').click();
  const notice=()=>{const saved=[...temp.values()].filter(i=>!i.temporary).length;
  status.textContent=[saved?saved+' saved to Closet.':'',temp.size>saved?(temp.size-saved)+' temporary.':''].join(' ').trim()};
  const kinds={Top:'top',Bottom:'bottom',Jacket:'outerwear',Shoes:'shoes',Dress:'top',Skirt:'bottom',Shorts:'bottom','Long coat':'outerwear',Accessory:'accessory',Jeans:'bottom',Sweater:'top'};
- for(const field of fields)field.onchange=async()=>{
-  const requested=field.dataset.kind;
-  const files=Array.from(field.files||[]);if(!files.length)return;
-  const persist=keep.checked;fields.forEach(f=>f.disabled=true);keep.disabled=true;body.preparing=true;
+ input.onchange=async()=>{
+  const files=Array.from(input.files||[]);if(!files.length)return;
+  const persist=keep.checked;input.disabled=true;keep.disabled=true;body.preparing=true;
   panel.querySelector('#clearMatch').disabled=true;button.disabled=true;
   update();const added=[];
   try{
@@ -340,20 +330,16 @@ function mountDevicePieces(body,update,selected,refresh){
     const cut=await makeCutout(photo).catch(()=>null);
     if(!body.isConnected)break;
     let color='#777777';
-    try{color=detect(cut?await garmentCanvas(cut):c)||color}catch{}
+    let narrow=false;
+    try{
+     const garment=cut?await garmentCanvas(cut):c;
+     narrow=!!cut&&garment.width<garment.height*.6;
+     color=detect(garment)||color;
+    }catch{}
     im.src='';c.width=c.height=1;
     const occupied=new Set([...selected(),...temp.values()].map(i=>i.category));
-    const name=requested||Object.keys(kinds).find(k=>!occupied.has(kinds[k]))||'Accessory';
+    const name=narrow&&!occupied.has('bottom')?'Bottom':Object.keys(kinds).find(k=>!occupied.has(kinds[k]))||'Accessory';
     const i={id:uid(),category:kinds[name],name,color,photo,pattern:'solid',formality:'casual',temporary:true};
-    // Replace only the selected layer. Keep earlier closet photos intact.
-    if(requested){
-     for(const old of [...temp.values()])if(old.category===i.category){
-      temp.delete(old.id);
-      for(const row of list.children)if(row.dataset.piece===old.id){row.remove();break}
-     }
-     const ids=new Set(selected().filter(other=>other.category===i.category).map(other=>other.id));
-     body.querySelectorAll('.matchitem input').forEach(b=>{if(ids.has(b.value))b.checked=false});
-    }
     temp.set(i.id,i);added.push(i);
     const row=document.createElement('div');row.className='device-row';row.dataset.piece=i.id;
     row.innerHTML='<img alt="Selected garment"><div><label>Garment<select>'+opts(Object.keys(kinds),name)+'</select></label><label>Color <input type="color" value="'+color+'"></label><button class="secondary">Remove</button></div>';
@@ -362,7 +348,7 @@ function mountDevicePieces(body,update,selected,refresh){
     row.querySelector('select').onchange=e=>{i.name=e.target.value;i.category=kinds[i.name];changed()};
     row.querySelector('input').onchange=e=>{i.color=e.target.value;changed()};
     row.querySelector('button').textContent='Unselect';row.querySelector('button').onclick=()=>{temp.delete(i.id);cutoutCache.delete(photo);row.remove();update();notice();if(!i.temporary)note('Removed from this match. Still saved in Closet.')};
-    if(!cut)row.insertAdjacentHTML('beforeend','<small>Check this color. Trace the outline after matching.</small>');
+    if(!cut)row.insertAdjacentHTML('beforeend','<small>Check the color. A top or bottom may need an outline.</small>');
     list.append(row);update();
    }catch(e){console.warn('Could not open garment',e);errors++}finally{URL.revokeObjectURL(url)}
   }
@@ -380,7 +366,7 @@ function mountDevicePieces(body,update,selected,refresh){
   if(errors)status.textContent+=' '+errors+' could not open. Try JPEG or PNG.';
   if(failed)status.textContent+=' Saving failed. Check free space. You can still match these photos now.';
   }finally{
-    field.value='';fields.forEach(f=>f.disabled=false);keep.disabled=false;body.preparing=false;
+    input.value='';input.disabled=false;keep.disabled=false;body.preparing=false;
     panel.querySelector('#clearMatch').disabled=false;button.disabled=false;
     if(body.isConnected){button.hidden=items.length<2;update();if(items.length)body.querySelector('.emptyActions')?.remove()}
   }

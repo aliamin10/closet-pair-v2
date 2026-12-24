@@ -11,7 +11,7 @@ function isolatePixels(pixels){
    };
    const timer=setTimeout(fail,6000);
    try{
-    cutWorker ||= new Worker('./cut-worker.js?v=39');
+    cutWorker ||= new Worker('./cut-worker.js?v=41');
     cutWorker.onerror=fail;
     cutWorker.onmessage=e=>{clearTimeout(timer);resolve(e.data);idleCut=setTimeout(()=>{cutWorker?.terminate();cutWorker=null},15000)};
     cutWorker.postMessage(pixels);
@@ -104,23 +104,18 @@ async function mountMannequin(root){
  const pieces=list.map(i=>({i,x:0,y:0,s:1})).sort((a,b)=>order.indexOf(a.i.category)-order.indexOf(b.i.category));
  for(const p of pieces){if(!root.isConnected)return;p.src=p.initial=await makeCutout(p.i.photo)}
  if(!root.isConnected||!pieces.length)return;
- const layered=pieces.some(p=>p.i.category==='outerwear')&&pieces.some(p=>p.i.category==='top');
- const dress=pieces.some(p=>isPreviewDress(p.i));
- const visible=p=>!dress||p.i.category!=='bottom'||isPreviewDress(p.i);
- const missing=()=>pieces.filter(p=>visible(p)&&!p.src);
+ // Extra pieces stay in the score and saved look, but never cover the outfit.
+ const dress=pieces.find(p=>isPreviewDress(p.i));
+ const onBody=dress?[dress]:['top','bottom'].map(c=>pieces.find(p=>p.i.category===c)).filter(Boolean);
+ const missing=()=>onBody.filter(p=>!p.src);
  root.innerHTML='<div class="view-switch"><button>Try on</button><button>Colors</button><button>Lookbook</button><button>Photos</button></div><div class="studio-board"></div><p class="muted figure-note"></p><details class="figure-controls"><summary>Adjust pieces &amp; cutouts</summary><label>Piece<select></select></label><div class="figure-move"><button data-move="left" aria-label="Move left">←</button><button aria-label="Move up">↑</button><button aria-label="Move down">↓</button><button aria-label="Move right">→</button></div><label>Size<input type="range" min="45" max="175" value="100"></label><div class="actions"><button>Bring forward</button><button>Trace cutout</button><button>Reset piece</button><button>Worn photo</button></div><div class="trace-host"></div></details>';
  const q=s=>root.querySelector(s),board=q('.studio-board'),select=q('select'),size=q('input'),tabs=[...root.querySelectorAll('.view-switch button')];
  const current=()=>pieces[+select.value];
- let jacket='open';
- if(layered){
-   board.insertAdjacentHTML('beforebegin','<div class="layer-option" aria-label="Jacket preview"><button>Open</button><button>Closed</button><button>No jacket</button></div>');
-   root.querySelectorAll('.layer-option button').forEach((b,n)=>b.onclick=()=>{jacket=['open','closed','off'][n];show(0)});
- }
  pieces.forEach((p,n)=>{p.z=n+1;select.add(new Option(p.i.name,n))});
  function transform(p){if(p.el){p.el.style.transform='translate('+p.x+'px,'+p.y+'px) scale('+p.s+')';p.el.style.zIndex=p.z}}
  function choose(p){select.value=pieces.indexOf(p);size.value=p.s*100}
  let women=fittingPreference==='blouse';
- let mode=pieces.every(p=>p.i.category==='accessory')?1:0;
+ let mode=onBody.length?0:2;
  const switcher=document.createElement('div');switcher.className='fit-select';
  switcher.innerHTML='<button>Women</button><button>Men</button>';
  board.before(switcher);
@@ -131,24 +126,25 @@ async function mountMannequin(root){
    show(0);
  });
  function show(next){
+  root.querySelector('.turn-controls')?.remove();
   root.querySelector('.repair-list')?.remove();
-  const gapsNow=missing().filter(p=>!(layered&&jacket==='off'&&p.i.category==='outerwear'));
+  if(!onBody.length&&next===0)next=2;
+  tabs[0].hidden=!onBody.length;
+  const gapsNow=missing();
   const blocked=next===0&&gapsNow.length>0;
-  root.querySelectorAll('.layer-option button').forEach((b,n)=>b.setAttribute('aria-pressed',jacket===['open','closed','off'][n]));
   mode=next;tabs.forEach((b,n)=>b.setAttribute('aria-pressed',[0,3,1,2][n]===mode));
   switcher.hidden=mode!==0||blocked;
   bodyButtons.forEach((b,n)=>b.setAttribute('aria-pressed',women===(n===0)));
   board.className='studio-board mode'+mode;board.replaceChildren();
   q('.figure-controls').hidden=mode===3;
   if(mode===3){
-    if(layered)q('.layer-option').hidden=true;
     mountFitting(board,pieces,q('.figure-note'));return;
   }
   if(blocked){
     board.className='studio-board mode1';
-    for(const p of pieces.filter(visible)){
+    for(const p of pieces){
       const card=document.createElement('figure'),im=new Image(),label=document.createElement('figcaption');
-      im.src=p.src||p.i.photo;im.alt=p.i.name;label.textContent=p.i.name+(p.src?' · Ready':' · Needs outline');
+      im.src=p.src||p.i.photo;im.alt=p.i.name;label.textContent=p.i.name+(gapsNow.includes(p)?' · Needs outline':'');
       card.append(im,label);board.append(card);
     }
     const repair=document.createElement('div');repair.className='repair-list';
@@ -167,7 +163,6 @@ async function mountMannequin(root){
     }
     repair.append(host);board.after(repair);
     q('.figure-note').textContent='For a photo of someone wearing the item, use Adjust pieces → Worn photo.';
-    if(layered)q('.layer-option').hidden=true;
     return;
   }
   if(!mode){
@@ -190,7 +185,6 @@ async function mountMannequin(root){
   }
   for(const p of pieces){
    p.el=null;
-   if(!mode&&(!visible(p)||!p.src||(layered&&jacket==='off'&&p.i.category==='outerwear')))continue;
    const im=new Image();im.alt=p.i.name;im.src=mode===2&&/^data:image\/(png|jpeg|webp);base64,/.test(p.i.originalPhoto)?p.i.originalPhoto:mode===2?p.i.photo:p.src||p.i.photo;
    if(mode){
     const card=document.createElement('figure'),caption=document.createElement('figcaption');
@@ -199,20 +193,18 @@ async function mountMannequin(root){
     card.append(im,caption);board.append(card);continue;
    }
    p.el=im;
-   if(p.i.category==='accessory'){im.className='figure-accessory';q('.figure-accessories').append(im)}
-   else{
+   if(!onBody.includes(p)){
+    const card=document.createElement('figure'),caption=document.createElement('figcaption');
+    im.src=p.i.photo;im.className='figure-accessory';
+    caption.textContent=p.i.name;
+    card.append(im,caption);q('.figure-accessories').append(card);
+   }else{
     im.className='figure-piece';
     const onForm=women;
-    const outer=p.i.category==='outerwear',inner=layered&&jacket!=='off'&&p.i.category==='top'&&!isPreviewDress(p.i);
-    const open=layered&&outer&&jacket==='open';
     im.onload=()=>{
       im.onload=null;
       positionGarment(im,p.i,onForm);
-      if(inner){
-        // Keep the sweater inside the jacket without discarding its neckline.
-        Object.assign(im.style,{left:'33%',top:'13.8%',width:'33%',height:'29%',clipPath:'polygon(12% 0,88% 0,92% 95%,8% 95%)'});
-      }
-      if(!isPreviewDress(p.i)) shapePreview(im,p.i,onForm,inner,open);
+      if(!isPreviewDress(p.i)) shapePreview(im,p.i,onForm);
     };
     if(im.complete&&im.naturalWidth)im.onload();
     q('.figure-stage').append(im);
@@ -224,17 +216,13 @@ async function mountMannequin(root){
     im.onpointermove=a=>{if(im.hasPointerCapture(a.pointerId)){p.x=a.clientX-x;p.y=a.clientY-y;transform(p)}};
    };
   }
-  if(layered)q('.layer-option').hidden=mode!==0;
+  if(!mode)installTurntable(board,root,women);
   const gaps=gapsNow;
-  if(layered&&!mode){
-    q('.figure-note').textContent=(jacket==='open'?'Simulated opening shows the layer underneath. ':jacket==='off'?'Jacket hidden for comparison. The score still includes it. ':'Closed jacket covers the inner layer. ')+'Photo preview only. Fit may differ.';
-    return;
-  }
   if(root.closest('#liveLayers')&&!mode){
-    q('.figure-note').textContent='Photo preview only. Fit and drape may differ.';
+    q('.figure-note').textContent='Fit and drape are approximate.';
     return;
   }
-  q('.figure-note').textContent=(gaps.length?(mode===0?'Missing cutouts for ':'Original photos used for ')+gaps.map(p=>p.i.name).join(', ')+'. Trace a cutout under Adjust pieces. ':'')+(dress&&!mode?'One-piece preview hides separate bottoms. ':'')+(mode===0?'Your photo cutouts on a neutral base. Adjust placement below. Fit and drape may differ.':'Preview only. Fit and drape may differ.');
+  q('.figure-note').textContent=(gaps.length?(mode===0?'Missing cutouts for ':'Original photos used for ')+gaps.map(p=>p.i.name).join(', ')+'. Trace a cutout under Adjust pieces. ':'')+(mode===0?'Fit and drape are approximate.':'Preview only. Fit and drape may differ.');
  }
  tabs.forEach((b,n)=>b.onclick=()=>show([0,3,1,2][n]));
  select.onchange=()=>{choose(current());q('.trace-host').replaceChildren()};
@@ -293,41 +281,35 @@ async function wornPiece(host,p,done){
 
 // Use horizontal strips to keep photographed seams and texture while
 // bringing the cuffs and trouser legs in toward the form's pose.
-function shapePreview(im,item,women,inner,open){
+function shapePreview(im,item,women){
  const w=im.naturalWidth,h=im.naturalHeight,ratio=w/h;
- const coat=item.category==='outerwear'&&!/coat|parka|trench/i.test(item.name);
  const knit=item.category==='top'&&!/crop|tank|vest/i.test(item.name)&&ratio>.70&&ratio<1.08;
  const pants=item.category==='bottom'&&!/short|skirt/i.test(item.name)&&ratio<.61;
- if(w<24||h<24||!(pants||knit||coat||open))return;
+ if(w<24||h<24||!(pants||knit))return;
  const c=document.createElement('canvas');c.width=w;c.height=h;
  const ctx=c.getContext('2d');
  const center=women?504:501;
  function frame(width,y,height){
   Object.assign(im.style,{left:(center-width/2)/10.24+'%',width:width/10.24+'%',top:y/15.36+'%',height:height/15.36+'%'});
  }
- if(pants)frame(women?356:352,women?522:558,women?864:833);
- if(coat)frame(women?510:556,180,women?575:590);
- if(knit)frame(women?495:547,199,women?548:560);
- if(inner&&knit)im.style.clipPath='inset(0 29% 0 29%)';
+ if(pants)frame(women?344:336,women?522:558,women?879:848);
+ if(knit)frame(women?495:539,199,women?544:554);
  const mid=Math.floor(w*.5);
  for(let y=0;y<h;y++){
   const t=y/h;
   if(pants){
    const bend=Math.max(0,(t-.24)/.76);
-   const inset=w*(.012+.071*bend);
+   const knee=Math.exp(-Math.pow((t-.61)/.17,2));
+   const inset=w*(.012+.065*bend+.018*knee+.004*Math.sin(t*37)*bend);
    const overlap=w*.036*bend;
    ctx.drawImage(im,2,y,mid-2,1,inset,y,mid-inset+overlap,1);
    ctx.drawImage(im,mid,y,w-mid-2,1,mid-overlap,y,w-mid-inset+overlap,1);
    continue;
   }
-  // Keep a shallow opening at the collar, wider at the hem.
-  const edge=w*(coat? .101*t*t : .118*t*t);
-  const gap=open?w*(.084+.045*Math.min(1,t*3)+.037*t*t):0;
-  const lining=open?w*(.045+.054*Math.max(0,1-t*4)):0;
-  ctx.drawImage(im,0,y,mid-lining,1,edge,y,mid-gap-edge,1);
-  ctx.drawImage(im,mid+lining,y,w-mid-lining,1,mid+gap,y,w-mid-gap-edge,1);
+  const edge=w*(.105*t*t-.012*Math.sin(t*Math.PI));
+  ctx.drawImage(im,0,y,w,1,edge,y,w-edge*2,1);
  }
- if(coat||pants){
+ if(pants){
   // Feather neutral studio shadows that cling to the outside of the cutout.
   const pic=ctx.getImageData(0,0,w,h), d=pic.data;
   const clean=(x,y)=>{
@@ -351,6 +333,8 @@ function shapePreview(im,item,women,inner,open){
   ctx.globalCompositeOperation='destination-out';
   ctx.beginPath();ctx.ellipse(w*.5,0,w*.096,h*.104,0,0,2*Math.PI);ctx.fill();
  }
+ // Round the fabric over the body, using only the garment's own pixels.
+ tailorSurface(ctx,knit,women);
  // Subtle contact shading down the sides and underneath outer layers.
  ctx.globalCompositeOperation='source-atop';
  const shade=ctx.createLinearGradient(0,0,w,0);
@@ -363,4 +347,209 @@ function shapePreview(im,item,women,inner,open){
   ctx.fillStyle=shadow;ctx.fillRect(0,0,w,h);
  }
  im.src=c.toDataURL();
+}
+
+// A front-facing texture is most convincing near the original viewpoint.
+// Compress seams at the edges, curve the hem, and shade the two legs separately.
+function tailorSurface(ctx,knit,women){
+ const {width:w,height:h}=ctx.canvas;
+ const pic=ctx.getImageData(0,0,w,h),src=pic.data,out=ctx.createImageData(w,h);
+ const clamp=x=>Math.min(1,Math.max(0,x));
+ const smooth=x=>{x=clamp(x);return x*x*(3-2*x)};
+ const bell=x=>Math.exp(-x*x);
+ for(let y=0;y<h;y++){
+  const t=y/h;
+  for(let x=0;x<w;x++){
+   const u=x/w-.5,a=Math.abs(u);
+   let sx=x,sy=y,light=1,alpha=1;
+   if(knit){
+    const waist=smooth((t-.19)/.5);
+    const half=.31-(women?.064:.032)*waist+.01*bell((t-.78)/.08);
+    const body=1-smooth((a-half+.012)/.023);
+    // Map the body of long knits separately from the sleeves.
+    const span=.296*(1-.21*t*t);
+    const lateral=a<half?a*span/half:span+(a-half)*(.5-span)/(.5-half);
+    sx+=Math.sign(u)*w*(lateral-a)*smooth((t-.28)/.47);
+    // Bring long sleeve ends to the wrists without pinching the torso.
+    sx+=Math.sign(u)*w*.043*smooth((t-.61)/.33)*smooth((a-.24)/.08);
+    sy+=h*(.035*(a*a*11-.60)*smooth((t-.38)/.45)*body+.009*Math.sin(11*u+2)*bell((t-.78)/.15));
+    const side=bell((a-half)/.04);
+    light+=.035*body-.13*side*waist-.085*u;
+    light-=.084*bell((t-.82-.022*Math.cos(15*u))/.022)*body;
+    light+=.045*bell((t-.79-.022*Math.cos(15*u))/.023)*body;
+    // Round off the shoulder and cuff transitions.
+    alpha*=smooth((.187+.245*Math.sqrt(Math.min(1,t/.27))+.03*t-a)/.012);
+    if(t>.90&&a<half+.018)alpha*=smooth((.94-t-.022*(a/half)**2)/.014);
+   }else{
+    const leg=(a-.23)/.22,below=smooth((t-.19)/.23);
+    const folds=bell((t-.595)/.065)+.7*bell((t-.93)/.06);
+    light+=below*(.065-.185*leg*leg-.06*leg*Math.sign(u));
+    light+=folds*.057*Math.sin(t*106+leg*3+Math.sign(u));
+    light-=.15*bell((t-.166-.026*Math.cos(u*8))/.04);
+    sy+=h*(.012*(leg*leg-.5)*smooth((t-.74)/.23)+.003*folds*Math.sin(leg*3+t*56));
+    if(t>.305)alpha*=smooth((a-.082*smooth((t-.305)/.67))/.008)*smooth((t-.305)/.025)+1-smooth((t-.305)/.025);
+   }
+   if(sy<0||sy>=h-1||sx<0||sx>=w-1)continue;
+   const i=4*(y*w+x),k=4*(Math.floor(sy)*w+Math.floor(sx)),f=sx%1,g=sy%1;
+   for(let j=0;j<4;j++){
+    const m=k+j,v=(src[m]*(1-f)+src[m+4]*f)*(1-g)+(src[m+w*4]*(1-f)+src[m+w*4+4]*f)*g;
+    out.data[i+j]=v*(j===3?alpha:light);
+   }
+  }
+ }
+ // Feather only the mask boundary. Blend in premultiplied color so
+ // transparent background pixels cannot leave a dark fringe on pale fabric.
+ const pixels=out.data,base=pixels.slice();
+ for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+  const p=(y*w+x)*4;
+  if(base[p+3]===255&&base[p-1]===255&&base[p+7]===255&&base[p+3-w*4]===255&&base[p+3+w*4]===255)continue;
+  let a=0,r=0,g=0,b=0;
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+   const k=p+4*(dy*w+dx),weight=base[k+3]*(dx?1:2)*(dy?1:2);
+   a+=weight;r+=base[k]*weight;g+=base[k+1]*weight;b+=base[k+2]*weight;
+  }
+  if(a){pixels[p]=r/a;pixels[p+1]=g/a;pixels[p+2]=b/a;pixels[p+3]=a/16}
+ }
+ ctx.putImageData(out,0,0);
+}
+
+// A shallow 3D surface reconstructed from the front. Each row is a mesh of
+// (x,y,z) vertices. Project only small angles, keeping unseen surfaces hidden.
+function installTurntable(board,root,women){
+ const stage=board.querySelector('.figure-stage'),details=root.querySelector('details');
+ const controls=document.createElement('div');
+ controls.className='turn-controls';
+ controls.innerHTML='<button aria-label="Turn left">‹</button><button aria-label="Reset to front">Swipe to turn</button><button aria-label="Turn right">›</button><small>Estimated angles from front photos</small>';
+ board.after(controls);
+ const [left,front,right]=controls.querySelectorAll('button');
+ const canvas=document.createElement('canvas');
+ const w=512,h=768;
+ canvas.width=1;canvas.height=1;canvas.className='turn-surface';canvas.hidden=true;
+ stage.append(canvas);
+ const ctx=canvas.getContext('2d',{willReadFrequently:true});
+ let angle=0,texture,depth,frame=0,drag;
+ function reset(){
+  angle=0;texture=null;canvas.hidden=true;front.textContent='Swipe to turn';
+  left.disabled=right.disabled=false;
+ }
+ function capture(){
+  const zIndex=im=>Number(getComputedStyle(im).zIndex)||0;
+  const images=[...stage.querySelectorAll('img')].sort((a,b)=>zIndex(a)-zIndex(b));
+  if(!images.every(im=>im.complete&&im.naturalWidth))return false;
+  const rect=stage.getBoundingClientRect();
+  if(!rect.width)return false;
+  if(canvas.width!==w){canvas.width=w;canvas.height=h}
+  ctx.clearRect(0,0,w,h);
+  for(const im of images){
+   const r=im.getBoundingClientRect();
+   ctx.save();
+   if(im.classList.contains('form-hand')){
+    ctx.beginPath();
+    for(const pair of im.style.clipPath.slice(8,-1).split(',')){
+     const [x,y]=pair.trim().split(/\s+/).map(parseFloat);
+     ctx.lineTo(x*w/100,y*h/100);
+    }
+    ctx.closePath();ctx.clip();
+   }
+   ctx.drawImage(im,(r.left-rect.left)*w/rect.width,(r.top-rect.top)*h/rect.height,r.width*w/rect.width,r.height*h/rect.height);
+   ctx.restore();
+  }
+  texture=ctx.getImageData(0,0,w,h).data;
+  if(depth)return true;
+  depth=new Float32Array(w*h);
+  const dome=(x,r)=>Math.sqrt(Math.max(0,1-(x/r)**2));
+  for(let y=0;y<h;y++){
+   const t=y/h;
+   const shoulders=Math.min(1,Math.max(0,(t-.125)/.072));
+   const chest=35+shoulders*((women?78:87)-35);
+   const split=Math.min(1,Math.max(0,(t-.44)/.125));
+   const legCenter=40+Math.min(1,Math.max(0,(t-.5)*2.5))*7;
+   for(let x=0;x<w;x++){
+    const a=Math.abs(x-(women?252:251));
+    const head=51*dome(a,40)*dome(y-53,54);
+    const trunk=(28+32*shoulders)*dome(a,chest);
+    const arm=t>.165&&t<.565?29*dome(a-94,27)*dome((t-.36)*.56,.128):0;
+    const leg=(38+22*Math.max(0,(t-.89)/.07))*dome(a-legCenter,40)*Math.min(1,Math.max(0,(.96-t)*40));
+    depth[y*w+x]=Math.max(head,arm,trunk*(1-split)+leg*split);
+   }
+  }
+  // Smooth the depth field across adjacent parts before projection. This
+  // bounds the slope so neighbouring rows don't tear as the view turns.
+  const tmp=new Float32Array(depth.length);
+  function blur(input,output,n,lines,stride,step,r){
+   for(let row=0;row<lines;row++){
+    const start=row*step;
+    let total=0;
+    for(let k=0;k<r;k++)total+=input[start+k*stride];
+    for(let k=0;k<n;k++){
+     if(k+r<n)total+=input[start+(k+r)*stride];
+     if(k>r)total-=input[start+(k-r-1)*stride];
+     output[start+k*stride]=total/(2*r+1);
+    }
+   }
+  }
+  for(let pass=0;pass<3;pass++){
+   blur(depth,tmp,w,h,1,w,11);
+   blur(tmp,depth,h,w,w,1,8);
+  }
+  return true;
+ }
+ function paint(){
+  frame=0;
+  if(!angle||!stage.isConnected)return;
+  if(!texture&&!capture()){reset();return}
+  const radians=angle*Math.PI/180,sin=Math.sin(radians),cos=Math.cos(radians);
+  const out=ctx.createImageData(w,h),data=out.data;
+  for(let y=0;y<h;y++){
+   const row=y*w;
+   data.set(texture.subarray((row+w-1)*4,(row+w)*4),(row+w-1)*4);
+   let prev=0;
+   for(let x=1;x<w;x++){
+    const k=row+x,z=depth[k];
+    // Shift the near surface against the studio backdrop.
+    const px=x+(x-251)*(cos-1)*Math.min(1,z/30)+sin*z;
+    for(let col=Math.ceil(prev);col<px;col++){
+     const f=(col-prev)/(px-prev),i=(row+col)*4,j=k*4;
+     const light=1+sin*.085*Math.min(1,z/22)*Math.max(-1,Math.min(1,depth[k]-depth[k-1]));
+     for(let c=0;c<3;c++)data[i+c]=(texture[j+c-4]*(1-f)+texture[j+c]*f)*light;
+     data[i+3]=255;
+    }
+    prev=px;
+   }
+  }
+  // Feather only the mask boundary. Blend in premultiplied color so
+ // transparent background pixels cannot leave a dark fringe on pale fabric.
+ const pixels=out.data,base=pixels.slice();
+ for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+  const p=(y*w+x)*4;
+  if(base[p+3]===255&&base[p-1]===255&&base[p+7]===255&&base[p+3-w*4]===255&&base[p+3+w*4]===255)continue;
+  let a=0,r=0,g=0,b=0;
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+   const k=p+4*(dy*w+dx),weight=base[k+3]*(dx?1:2)*(dy?1:2);
+   a+=weight;r+=base[k]*weight;g+=base[k+1]*weight;b+=base[k+2]*weight;
+  }
+  if(a){pixels[p]=r/a;pixels[p+1]=g/a;pixels[p+2]=b/a;pixels[p+3]=a/16}
+ }
+ ctx.putImageData(out,0,0);canvas.hidden=false;
+ }
+ function turn(value){
+  if(details.open)return;
+  angle=Math.max(-22,Math.min(22,Math.round(value)));
+  if(!angle){reset();return}
+  front.textContent='Front';left.disabled=angle===-22;right.disabled=angle===22;
+  if(!frame)frame=requestAnimationFrame(paint);
+ }
+ left.onclick=()=>turn(angle>0?0:-22);
+ right.onclick=()=>turn(angle<0?0:22);
+ front.onclick=reset;
+ stage.onpointerdown=e=>{
+  if(details.open||!e.isPrimary||e.button!==0)return;
+  drag={x:e.clientX,start:angle};stage.setPointerCapture(e.pointerId);
+ };
+ stage.onpointermove=e=>{
+  if(drag&&e.isPrimary)turn(drag.start+54*(e.clientX-drag.x)/stage.clientWidth);
+ };
+ stage.onlostpointercapture=()=>{drag=null};
+ details.ontoggle=()=>{reset();texture=null;controls.hidden=details.open};
+ controls.hidden=details.open;
 }
