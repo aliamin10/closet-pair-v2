@@ -96,7 +96,7 @@ function mountPhotoCheck(body) {
   function startWorker(){
     if(!window.Worker||!window.createImageBitmap){fallback('Automatic detection is unavailable.');return}
     try{
-      worker=new Worker('./vision-worker.js?v=32');model='loading';
+      worker=new Worker('./vision-worker.js?v=34');model='loading';
       timer=setTimeout(()=>fallback('The detector took too long to load.'),60000);
       worker.onerror=()=>fallback('The clothing detector could not start.');
       worker.onmessage=({data})=>{
