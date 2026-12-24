@@ -4,13 +4,17 @@ let cutQueue=Promise.resolve(),cutWorker,idleCut;
 function isolatePixels(pixels){
  return new Promise(resolve=>{
    clearTimeout(idleCut);
-   const fail=()=>{clearTimeout(timer);cutWorker?.terminate();cutWorker=null;resolve(null)};
+   const fail=()=>{
+     clearTimeout(timer);cutWorker?.terminate();cutWorker=null;
+     // A worker startup failure should not hide an otherwise usable cutout.
+     try{resolve({box:isolate(pixels),data:pixels})}catch{resolve(null)}
+   };
    const timer=setTimeout(fail,6000);
    try{
-    cutWorker ||= new Worker('./cut-worker.js?v=37.1');
+    cutWorker ||= new Worker('./cut-worker.js?v=37.2');
     cutWorker.onerror=fail;
     cutWorker.onmessage=e=>{clearTimeout(timer);resolve(e.data);idleCut=setTimeout(()=>{cutWorker?.terminate();cutWorker=null},15000)};
-    cutWorker.postMessage(pixels,[pixels.data.buffer]);
+    cutWorker.postMessage(pixels);
    }catch{fail()}
  });
 }
@@ -88,6 +92,8 @@ async function tracePiece(host,p,done){
    const w=Math.max(...xs)-x,h=Math.max(...ys)-y;
    if(w<5||h<5)return note('Trace a larger outline.');
    ctx.putImageData(base,0,0);ctx.globalCompositeOperation='destination-in';ctx.fillStyle='white';ctx.fill();
+   const alpha=ctx.getImageData(0,0,c.width,c.height).data;
+   if(!alpha.some((v,k)=>k%4===3&&v>128)){ctx.globalCompositeOperation='source-over';paint();return note('Include part of the garment in the outline.')}
    p.src=trimPiece(c,[x,y,w,h]);host.replaceChildren();done();
  };
 }
@@ -124,14 +130,42 @@ async function mountMannequin(root){
    show(0);
  });
  function show(next){
+  root.querySelector('.repair-list')?.remove();
+  const blocked=next===0&&missing().length>0;
   mode=next;tabs.forEach((b,n)=>b.setAttribute('aria-pressed',[0,3,1,2][n]===mode));
-  switcher.hidden=mode!==0;
+  switcher.hidden=mode!==0||blocked;
   bodyButtons.forEach((b,n)=>b.setAttribute('aria-pressed',women===(n===0)));
   board.className='studio-board mode'+mode;board.replaceChildren();
   q('.figure-controls').hidden=mode===3;
   if(mode===3){
     if(layered)q('.layer-option').hidden=true;
     mountFitting(board,pieces,q('.figure-note'));return;
+  }
+  if(blocked){
+    board.className='studio-board mode1';
+    for(const p of pieces.filter(visible)){
+      const card=document.createElement('figure'),im=new Image(),label=document.createElement('figcaption');
+      im.src=p.src||p.i.photo;im.alt=p.i.name;label.textContent=p.i.name+(p.src?' · Ready':' · Needs outline');
+      card.append(im,label);board.append(card);
+    }
+    const repair=document.createElement('div');repair.className='repair-list';
+    const hint=document.createElement('p');
+    hint.textContent='The background blends into the clothing. Outline each marked piece to put it on the mannequin.';
+    repair.append(hint);
+    const host=document.createElement('div');host.style.width='100%';
+    for(const p of missing()){
+      const btn=document.createElement('button');btn.textContent='Outline '+p.i.name;
+      btn.onclick=async()=>{
+        choose(p);
+        try{await tracePiece(host,p,()=>{show(0);root.scrollIntoView({block:'start'})});host.scrollIntoView({block:'center'})}
+        catch{host.textContent='Could not read this image. Try a JPEG or PNG.'}
+      };
+      repair.append(btn);
+    }
+    repair.append(host);board.after(repair);
+    q('.figure-note').textContent='For a photo of someone wearing the item, use Adjust pieces → Worn photo.';
+    if(layered)q('.layer-option').hidden=true;
+    return;
   }
   if(!mode){
     board.innerHTML='<div class="figure-stage"><img class="base-form" alt="Studio mannequin"></div><div class="figure-accessories"></div>';
@@ -181,16 +215,6 @@ async function mountMannequin(root){
   }
   if(layered)q('.layer-option').hidden=mode!==0;
   const gaps=missing();
-  root.querySelector('.repair-list')?.remove();
-  if(mode===0&&gaps.length){
-    const repair=document.createElement('div');repair.className='repair-list';
-    for(const p of gaps){
-      const btn=document.createElement('button');btn.textContent='Trace '+p.i.name;
-      btn.onclick=()=>{choose(p);q('details').open=true;trace.click();q('details').scrollIntoView({block:'start'})};
-      repair.append(btn);
-    }
-    board.after(repair);
-  }
   q('.figure-note').textContent=(gaps.length?(mode===0?'Missing cutouts for ':'Original photos used for ')+gaps.map(p=>p.i.name).join(', ')+'. Trace a cutout under Adjust pieces. ':'')+(dress&&!mode?'One-piece preview hides separate bottoms. ':'')+(mode===0?'Your photo cutouts on a neutral base. Adjust placement below. Fit and drape may differ.':'Preview only. Fit and drape may differ.');
  }
  tabs.forEach((b,n)=>b.onclick=()=>show([0,3,1,2][n]));
