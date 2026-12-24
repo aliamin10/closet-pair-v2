@@ -1,0 +1,45 @@
+// Estimate each edge's backdrop from nearby border samples, then remove only
+// connected pixels. A conservative rejection leaves the original available.
+function isolate({data:d,width:w,height:h}){
+ const n=w*h,edge=[],queue=new Int32Array(n),seen=new Uint8Array(n);
+ for(let x=0;x<w;x++)edge.push(x,n-w+x);
+ for(let y=1;y<h-1;y++)edge.push(y*w,y*w+w-1);
+ const transparent=edge.filter(p=>d[p*4+3]<80).length/edge.length;
+ if(transparent<.45){
+   const median=a=>a.sort((x,y)=>x-y)[a.length>>1];
+   const bg=[0,1,2].map(k=>median(edge.map(p=>d[p*4+k])));
+   const dist=p=>Math.hypot(...bg.map((v,k)=>d[p*4+k]-v));
+   const noise=median(edge.map(dist)),limit=Math.min(44,Math.max(8,noise*3+6));
+   if(edge.filter(p=>dist(p)<limit).length<edge.length*.78)return null;
+   let a=0,b=0;
+   function add(p){
+     if(seen[p])return;seen[p]=1;
+     const j=p*4+3,r=dist(p);
+     if(r<=limit||d[j]<50){d[j]=0;queue[b++]=p}
+     else if(r<limit+4)d[j]*=(r-limit)/4;
+   }
+   edge.forEach(add);
+   while(a<b){const p=queue[a++];if(p%w)add(p-1);if(p%w<w-1)add(p+1);if(p>=w)add(p-w);if(p<n-w)add(p+w)}
+ }
+ seen.fill(0);let area=0,parts=0,left=w,right=0,top=h,bottom=0;
+ for(let i=0;i<n;i++){
+   if(seen[i]||d[4*i+3]<32)continue;
+   let a=0,b=0;
+   const add=p=>{if(!seen[p]&&d[4*p+3]>=32){seen[p]=1;queue[b++]=p}};
+   add(i);
+   while(a<b){const p=queue[a++];if(p%w)add(p-1);if(p%w<w-1)add(p+1);if(p>=w)add(p-w);if(p<n-w)add(p+w)}
+   if(b>n*.008)parts++;
+   for(let j=0;j<b;j++){
+     const p=queue[j],x=p%w,y=Math.floor(p/w);
+     if(b<n*.001){d[p*4+3]=0;continue}
+     area++;left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+   }
+ }
+ const width=right-left+1,height=bottom-top+1;
+ if(parts>4||area<n*.025||area>n*.83||area/(width*height)<.19||width<8||height<8)return null;
+ return [left,top,width,height];
+}
+self.onmessage=({data})=>{
+ const box=isolate(data);
+ self.postMessage({box,data},[data.data.buffer]);
+};
