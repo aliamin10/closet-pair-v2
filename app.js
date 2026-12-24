@@ -107,10 +107,10 @@ function cards(){let list=items.filter(i=>(!searchTerm||[i.name,i.category,i.pat
 async function removeItem(id){if(!confirm('Delete this item?'))return;items=items.filter(i=>i.id!==id);await save();render()}
 function setCheckMode(mode){checkMode=mode;checkPage()}
 function checkPage(){
-main.innerHTML=heading('Outfit check','Do these match?')+'<p>Build a look from your closet or start with a photo.</p><div class="checkchoices" aria-label="Check method"><button class="'+(checkMode==='items'?'':'secondary')+'" aria-pressed="'+(checkMode==='items')+'" onclick="setCheckMode(\'items\')">Try on pieces</button><button class="'+(checkMode==='photo'?'':'secondary')+'" aria-pressed="'+(checkMode==='photo')+'" onclick="setCheckMode(\'photo\')">Check a photo</button><button class="'+(checkMode==='copy'?'':'secondary')+'" aria-pressed="'+(checkMode==='copy')+'" onclick="setCheckMode(\'copy\')">Copy this look</button></div><div id="checkBody"></div>';
+main.innerHTML=heading('Outfit check','Do these match?')+'<p>Build a look from your closet or start with a photo.</p><div class="checkchoices" aria-label="Check method"><button class="'+(checkMode==='items'?'':'secondary')+'" aria-pressed="'+(checkMode==='items')+'" onclick="setCheckMode(\'items\')">Pick pieces</button><button class="'+(checkMode==='photo'?'':'secondary')+'" aria-pressed="'+(checkMode==='photo')+'" onclick="setCheckMode(\'photo\')">Check a photo</button><button class="'+(checkMode==='copy'?'':'secondary')+'" aria-pressed="'+(checkMode==='copy')+'" onclick="setCheckMode(\'copy\')">Copy this look</button></div><div id="checkBody"></div>';
 let body=$('#checkBody');
 if(checkMode==='items'){
-body.innerHTML='<section class="panel"><div class="sectionhead"><h2>Choose pieces</h2><span class="score" id="selectedCount">0 selected</span></div><p class="muted">Choose two or more pieces from your phone, your closet or both.</p><button id="autoMatch">Auto-match my closet</button><div id="autoResults" aria-live="polite"></div><div class="matchgrid">'+items.map(i=>'<label class="matchitem"><input type="checkbox" value="'+i.id+'"><img alt="" src="'+i.photo+'"><strong>'+esc(i.name)+'</strong><span class="muted">'+esc(i.category)+' · '+colorName(i.color)+'</span></label>').join('')+'</div><div class="actions"><button id="tryMatch" disabled>Check match &amp; try on</button><button class="secondary" id="clearMatch">Clear</button></div><div id="checkResult" role="status"></div></section>';
+body.innerHTML='<section class="panel"><div class="sectionhead"><h2>Choose pieces</h2><span class="score" id="selectedCount">0 selected</span></div><p class="muted">Choose two or more pieces from your phone, your closet or both.</p><button id="autoMatch">Auto-match my closet</button><div id="autoResults" aria-live="polite"></div><div class="matchgrid">'+items.map(i=>'<label class="matchitem"><input type="checkbox" value="'+i.id+'"><img alt="" src="'+i.photo+'"><strong>'+esc(i.name)+'</strong><span class="muted">'+esc(i.category)+' · '+colorName(i.color)+'</span></label>').join('')+'</div><div class="actions"><button id="tryMatch" disabled>Check match</button><button class="secondary" id="clearMatch">Clear</button></div><div id="checkResult" role="status"></div></section>';
 let boxes=[...document.querySelectorAll('.matchitem input')];
 const selected=()=>items.filter(i=>boxes.some(b=>b.checked&&b.value===i.id));
 const clearDevice=mountDevicePieces(body,update,selected,()=>{
@@ -119,7 +119,7 @@ const clearDevice=mountDevicePieces(body,update,selected,()=>{
 function update(){let count=boxes.filter(b=>b.checked).length+body.devicePieces.size;$('#selectedCount').textContent=count+' selected';$('#tryMatch').disabled=count<2||!!body.preparing;
 const quick=body.querySelector('#quickMatch');
 quick.disabled=$('#tryMatch').disabled;quick.hidden=!body.devicePieces.size;
-quick.textContent='Check match & try on ('+count+')';$('#checkResult').innerHTML='';
+quick.textContent='Check match ('+count+')';$('#checkResult').innerHTML='';
 const live=body.querySelector('#liveLayers');
 if(!body.preparing){
  const pieces=[...selected(),...body.devicePieces.values()];
@@ -298,7 +298,7 @@ function mountDevicePieces(body,update,selected,refresh){
  const panel=body.querySelector('.panel'),button=body.querySelector('#autoMatch');
  const temp=body.devicePieces=new Map();
  button.hidden=items.length<2;
- button.insertAdjacentHTML('beforebegin','<label class="button device-pick">Choose photos from device<input type="file" id="devicePhotos" accept="image/*" multiple></label><p class="muted">Check the categories below. The mannequin wears one top and one bottom. Extras appear beside it.</p><label><input id="keepDevice" type="checkbox" checked> Save new photos to Closet on this device</label><p id="deviceStatus" role="status"></p><div id="deviceList"></div><button id="quickMatch" hidden disabled>Check match</button><div id="deviceResultSlot"></div>'+(items.length?'<h3>From your closet</h3>':''));
+ button.insertAdjacentHTML('beforebegin','<label class="button device-pick">Choose photos from device<input type="file" id="devicePhotos" accept="image/*" multiple></label><p class="muted">Check each category before matching.</p><label><input id="keepDevice" type="checkbox" checked> Save new photos to Closet on this device</label><p id="deviceStatus" role="status"></p><div id="deviceList"></div><button id="quickMatch" hidden disabled>Check match</button><div id="deviceResultSlot"></div>'+(items.length?'<h3>From your closet</h3>':''));
  const input=panel.querySelector('#devicePhotos'),status=panel.querySelector('#deviceStatus'),list=panel.querySelector('#deviceList');
  const keep=panel.querySelector('#keepDevice'),quick=panel.querySelector('#quickMatch');
  const picker=input.closest('label');
@@ -348,7 +348,7 @@ function mountDevicePieces(body,update,selected,refresh){
     row.querySelector('select').onchange=e=>{i.name=e.target.value;i.category=kinds[i.name];changed()};
     row.querySelector('input').onchange=e=>{i.color=e.target.value;changed()};
     row.querySelector('button').textContent='Unselect';row.querySelector('button').onclick=()=>{temp.delete(i.id);cutoutCache.delete(photo);row.remove();update();notice();if(!i.temporary)note('Removed from this match. Still saved in Closet.')};
-    if(!cut)row.insertAdjacentHTML('beforeend','<small>Check the color. A top or bottom may need an outline.</small>');
+    if(!cut)row.insertAdjacentHTML('beforeend','<small>Using the original photo. Check the color.</small>');
     list.append(row);update();
    }catch(e){console.warn('Could not open garment',e);errors++}finally{URL.revokeObjectURL(url)}
   }
