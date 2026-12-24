@@ -1,7 +1,7 @@
 const PREFIX='closet-pair-'+self.registration.scope+'-';
-const CACHE=PREFIX+'v34';
+const CACHE=PREFIX+'v36';
 const VISION=PREFIX+'vision-0.10.21-multiclass-1';
-const FILES=['./','./index.html','./style.css?v=34','./look-analysis.js?v=34','./app.js?v=34','./mannequin.js?v=34','./copy-look.js?v=34','./studio.js?v=34','./features.js?v=34','./motion.js?v=34','./onboarding.js?v=34','./share.js?v=34','./shop.js?v=34','./color-utils.js?v=34','./photo-crop.js?v=34','./photo-palette.js?v=34','./outfit-insights.js?v=34','./photo-detection.js?v=34','./vision-worker.js?v=34','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const FILES=['./','./index.html','./style.css?v=36','./look-analysis.js?v=36','./app.js?v=36','./fitting.js?v=36','./studio-blazer.png','./studio-blouse.png','./studio-dress.png','./studio-jacket.png','./studio-shirt.png','./studio-skirt.png','./form.svg','./cut-worker.js?v=36','./mannequin.js?v=36','./copy-look.js?v=36','./studio.js?v=36','./features.js?v=36','./motion.js?v=36','./onboarding.js?v=36','./share.js?v=36','./shop.js?v=36','./color-utils.js?v=36','./photo-crop.js?v=36','./photo-palette.js?v=36','./outfit-insights.js?v=36','./photo-detection.js?v=36','./vision-worker.js?v=36','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 const VISION_URL=new URL('./vendor/',self.registration.scope).href;
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE&&k!==VISION).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));

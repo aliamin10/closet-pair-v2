@@ -1,125 +1,152 @@
-// Preview-only cutouts. Never write image changes to the wardrobe.
+// Transient, bounded image cache. One extraction runs at a time.
 const cutoutCache=new Map();
-function makeCutout(src){
-  if(cutoutCache.has(src))return cutoutCache.get(src);
-  const task=new Promise(resolve=>{
-    if(typeof src!=='string'||!/^data:image\/(jpeg|png|webp|gif);/i.test(src)){resolve(null);return}
-    const image=new Image();
-    image.onerror=()=>resolve(null);
-    image.onload=()=>{
-      try{
-        const scale=Math.min(1,400/Math.max(image.width,image.height));
-        const w=Math.max(1,Math.round(image.width*scale)),h=Math.max(1,Math.round(image.height*scale));
-        if(w<12||h<12){resolve(null);return}
-        const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
-        const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0,w,h);
-        const pixels=ctx.getImageData(0,0,w,h),d=pixels.data,n=w*h;
-        let transparent=0;for(let p=0;p<n;p++)if(d[p*4+3]<128)transparent++;
-        if(transparent<n*.01){
-          const border=[];
-          for(let x=0;x<w;x++){border.push(x,(h-1)*w+x)}
-          for(let y=1;y<h-1;y++){border.push(y*w,y*w+w-1)}
-          const med=[0,1,2].map(k=>border.map(p=>d[p*4+k]).sort((a,b)=>a-b)[Math.floor(border.length/2)]);
-          const close=p=>Math.hypot(d[p*4]-med[0],d[p*4+1]-med[1],d[p*4+2]-med[2])<42;
-          if(border.filter(close).length<border.length*.75){resolve(null);return}
-          const seen=new Uint8Array(n),queue=new Int32Array(n);let head=0,tail=0;
-          const visit=p=>{if(!seen[p]&&close(p)){seen[p]=1;queue[tail++]=p}};
-          border.forEach(visit);
-          while(head<tail){const p=queue[head++],x=p%w,y=Math.floor(p/w);
-            d[p*4+3]=0;if(x)visit(p-1);if(x+1<w)visit(p+1);if(y)visit(p-w);if(y+1<h)visit(p+w);
-          }
-        }
-        // Keep the largest connected foreground region, removing tiny background remnants.
-        const seen=new Uint8Array(n),queue=new Int32Array(n),parts=[];
-        for(let start=0;start<n;start++){
-          if(seen[start]||d[start*4+3]<128)continue;
-          let head=0,tail=1;queue[0]=start;seen[start]=1;
-          while(head<tail){const p=queue[head++],x=p%w,y=Math.floor(p/w);
-            const visit=q=>{if(!seen[q]&&d[q*4+3]>=128){seen[q]=1;queue[tail++]=q}};
-            if(x)visit(p-1);if(x+1<w)visit(p+1);if(y)visit(p-w);if(y+1<h)visit(p+w);
-          }
-          if(tail>=n*.006){
-            parts.push(queue.slice(0,tail));parts.sort((a,b)=>b.length-a.length);
-            if(parts.length>4)parts.pop();
-          }
-        }
-        if(!parts.length){resolve(null);return}
-        const selected=parts.filter(p=>p.length>=parts[0].length*.25);
-        const size=selected.reduce((sum,p)=>sum+p.length,0);
-        if(size<n*.025||size>n*.88){resolve(null);return}
-        const keep=new Uint8Array(n);let x0=w,y0=h,x1=0,y1=0;
-        for(const part of selected)for(const p of part){keep[p]=1;const x=p%w,y=Math.floor(p/w);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
-        if(x1-x0<5||y1-y0<5){resolve(null);return}
-        for(let p=0;p<n;p++)if(!keep[p])d[p*4+3]=0;
-        ctx.putImageData(pixels,0,0);
-        const out=document.createElement('canvas');out.width=x1-x0+1;out.height=y1-y0+1;
-        out.getContext('2d').drawImage(canvas,x0,y0,out.width,out.height,0,0,out.width,out.height);
-        resolve(out.toDataURL('image/png'));
-      }catch(_){resolve(null)}
-    };image.src=src;
-  });
-  if(cutoutCache.size>=32)cutoutCache.delete(cutoutCache.keys().next().value);
-  cutoutCache.set(src,task);return task;
+let cutQueue=Promise.resolve(),cutWorker,idleCut;
+function isolatePixels(pixels){
+ return new Promise(resolve=>{
+   clearTimeout(idleCut);
+   const fail=()=>{clearTimeout(timer);cutWorker?.terminate();cutWorker=null;resolve(null)};
+   const timer=setTimeout(fail,6000);
+   try{
+    cutWorker ||= new Worker('./cut-worker.js?v=36');
+    cutWorker.onerror=fail;
+    cutWorker.onmessage=e=>{clearTimeout(timer);resolve(e.data);idleCut=setTimeout(()=>{cutWorker?.terminate();cutWorker=null},15000)};
+    cutWorker.postMessage(pixels,[pixels.data.buffer]);
+   }catch{fail()}
+ });
 }
-const figureArt='<svg class="figure-art" viewBox="0 0 240 420" aria-hidden="true"><g fill="#b8b8bd" stroke="#777780" stroke-width="2" stroke-linejoin="round"><ellipse cx="120" cy="38" rx="23" ry="29"/><path d="M109 60 L108 78 76 88 Q61 94 55 118 L39 192 Q36 205 44 211 Q52 214 57 200 L78 144 85 128 87 178 78 211 Q75 229 82 257 L88 344 81 368 Q75 380 91 383 L104 379 112 349 120 257 128 349 136 379 149 383 Q165 380 159 368 L152 344 158 257 Q165 229 162 211 L153 178 155 128 162 144 183 200 Q188 214 196 211 Q204 205 201 192 L185 118 Q179 94 164 88 L132 78 131 60 Z"/></g></svg>';
-function isPreviewDress(i){return i.category==='top'&&/\b(dress|gown|jumpsuit|romper)\b/i.test(i.name)&&! /\bdress\s+shirt\b/i.test(i.name)}
-// A clearly illustrated substitute when the photo cannot be cut out cleanly.
-function illustratedGarment(i){
-  const color=/^#[0-9a-f]{6}$/i.test(i.color)?i.color:'#777777';
-  let shape;
-  if(isPreviewDress(i))shape='M33 5 L42 2 Q50 15 58 2 L67 5 90 28 79 38 70 29 67 46 85 96 Q50 100 15 96 L33 46 30 29 21 38 10 28 Z';
-  else if(i.category==='bottom'&&/\bskirt\b/i.test(i.name))shape='M26 4 L74 4 91 94 Q50 100 9 94 Z';
-  else if(i.category==='bottom')shape='M20 3 L80 3 85 96 57 96 50 43 43 96 15 96 Z';
-  else if(i.category==='shoes')shape='M4 55 L18 38 32 45 46 65 48 83 4 83 Z M52 55 L66 38 80 45 95 65 97 83 52 83 Z';
-  else if(i.category==='outerwear')shape='M31 4 L44 2 50 15 56 2 69 4 86 15 98 68 85 73 73 36 77 97 54 97 50 32 46 97 23 97 27 36 15 73 2 68 14 15 Z';
-  else if(i.category==='accessory')shape='M18 34 L32 34 Q32 5 50 5 Q68 5 68 34 L82 34 91 94 9 94 Z M39 34 L61 34 Q61 14 50 14 Q39 14 39 34 Z';
-  else shape='M31 5 L43 2 Q50 14 57 2 L69 5 96 24 85 43 72 35 73 96 27 96 28 35 15 43 4 24 Z';
-  const pattern=i.pattern==='striped'?'<pattern id="p" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M0 3H12" stroke="white" stroke-opacity=".35" stroke-width="3"/></pattern>':
-    i.pattern==='patterned'?'<pattern id="p" width="15" height="15" patternUnits="userSpaceOnUse"><circle cx="7" cy="7" r="2.5" fill="white" fill-opacity=".35"/></pattern>':'';
-  const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none"><defs>'+pattern+'</defs><path d="'+shape+'" fill="'+color+'" fill-rule="evenodd" stroke="#333333" stroke-opacity=".45" stroke-width="1.2" stroke-linejoin="round"/>'+(pattern?'<path d="'+shape+'" fill="url(#p)" fill-rule="evenodd"/>':'')+'</svg>';
-  return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+async function garmentCanvas(src){
+ if(!/^data:image\/(jpeg|png|webp|gif);/i.test(src))throw Error();
+ const im=new Image();im.src=src;await im.decode();
+ const c=document.createElement('canvas'),s=Math.min(1,560/Math.max(im.width,im.height));
+ c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);
+ c.getContext('2d').drawImage(im,0,0,c.width,c.height);return c;
+}
+function trimPiece(c,box){
+ const out=document.createElement('canvas');
+ out.width=box[2];out.height=box[3];
+ out.getContext('2d').drawImage(c,...box,0,0,out.width,out.height);
+ return out.toDataURL();
+}
+function makeCutout(src){
+ if(cutoutCache.has(src))return cutoutCache.get(src);
+ const task=cutQueue=cutQueue.then(async()=>{
+   const c=await garmentCanvas(src),ctx=c.getContext('2d');
+   const r=await isolatePixels(ctx.getImageData(0,0,c.width,c.height));
+   if(!r?.box)return null;
+   ctx.putImageData(r.data,0,0);return trimPiece(c,r.box);
+ }).catch(()=>null);
+ if(cutoutCache.size>=24)cutoutCache.delete(cutoutCache.keys().next().value);
+ cutoutCache.set(src,task);return task;
+}
+function isPreviewDress(i){return /\b(dress|gown|jumpsuit|romper)\b/i.test(i.name)&&! /\bdress (shirt|shoes|pants|trousers)\b/i.test(i.name)}
+function garmentBox(i){
+ const has=re=>re.test(i.name.toLowerCase());
+ if(isPreviewDress(i))return [45,18,150,has(/mini/)?201:283];
+ if(i.category==='bottom')return has(/skirt|shorts/)?[56,132,128,has(/short|mini/)?85:155]:[58,132,124,217];
+ if(i.category==='shoes')return [49,338,142,57];
+ if(i.category==='outerwear')return has(/coat|trench|parka/)?[26,16,188,246]:[24,15,192,159];
+ if(i.category==='accessory')return [0,0,60,60];
+ return has(/hood|sweater|jumper|knit/)?[31,12,178,145]:[37,22,166,126];
 }
 function mannequinMarkup(list){
-  return '<div class="mannequin" data-mannequin="'+esc(JSON.stringify(list.map(i=>i.id)))+'"><p class="muted">Preparing preview…</p></div>';
+ return '<div class="mannequin" data-mannequin="'+esc(JSON.stringify(list.map(i=>i.id)))+'"><p class="muted">Preparing your look…</p></div>';
 }
-function mountMannequin(root){
-  if(root.dataset.mounted)return;root.dataset.mounted='1';
-  let ids;try{ids=JSON.parse(root.dataset.mannequin)}catch(_){return}
-  const list=ids.map(id=>items.find(i=>i.id===id)).filter(Boolean);
-  const fallback=()=>{root.innerHTML='<p class="muted">A clear cutout was unavailable. Showing the original photos.</p><div class="autoPieces">'+list.map(i=>'<div><img alt="'+esc(i.name)+'" src="'+esc(i.photo)+'"><span>'+esc(i.name)+'</span></div>').join('')+'</div>'};
-  if(!list.length){fallback();return}
-  const hasDress=list.some(isPreviewDress);
-  const visible=list.filter(i=>!hasDress||i.category!=='bottom');
-  Promise.all(visible.map(i=>makeCutout(i.photo))).then(cuts=>{
-    if(!root.isConnected)return;
-    const boxes={bottom:[77,177,86,185],shoes:[64,345,112,46],top:[55,90,130,117],outerwear:[48,84,144,138],accessory:[0,0,0,0]};
-    const ordered=visible.map((i,n)=>({i,src:cuts[n]||illustratedGarment(i),illustrated:!cuts[n],offset:{x:0,y:0,scale:1}})).sort((a,b)=>['bottom','shoes','top','outerwear','accessory'].indexOf(a.i.category)-['bottom','shoes','top','outerwear','accessory'].indexOf(b.i.category));
-    root.innerHTML='<h3 class="figure-title">Mannequin preview</h3><div class="figure-preview"><div class="figure-stage">'+figureArt+'</div><div class="figure-accessories"></div></div><p class="muted">Preview only. This does not show real fit.</p><p class="muted figure-note"></p><details class="figure-controls"><summary>Adjust pieces</summary><label>Piece<select></select></label><div class="figure-move"><button type="button" class="secondary" data-move="left" aria-label="Move left">←</button><button type="button" class="secondary" data-move="up" aria-label="Move up">↑</button><button type="button" class="secondary" data-move="down" aria-label="Move down">↓</button><button type="button" class="secondary" data-move="right" aria-label="Move right">→</button></div><label>Size<input type="range" min="50" max="160" value="100"></label><button type="button" class="secondary figure-reset">Reset piece</button></details><button type="button" class="secondary figure-toggle">Show original photos</button>';
-    const illustrated=ordered.filter(p=>p.illustrated);
-    root.querySelector('.figure-note').textContent=illustrated.length?'Illustrated using saved colors where a clean cutout was unavailable: '+illustrated.map(p=>p.i.name).join(', ')+'. Use Show original photos to compare.':'Garment cutouts from your closet photos.';
-    const stage=root.querySelector('.figure-stage'),side=root.querySelector('.figure-accessories'),select=root.querySelector('select'),range=root.querySelector('input');
-    ordered.forEach((p,n)=>{
-      const option=document.createElement('option');option.value=n;option.textContent=p.i.name;select.append(option);
-      const img=document.createElement('img');img.src=p.src;img.alt=p.i.name+(p.illustrated?' (color illustration)':'');p.node=img;
-      if(p.illustrated)img.classList.add('figure-illustrated');
-      if(p.i.category==='accessory'){side.append(img);img.classList.add('figure-accessory')}
-      else{
-        img.classList.add('figure-piece');
-        const [x,y,w,h]=isPreviewDress(p.i)?[55,88,130,235]:boxes[p.i.category];
-        Object.assign(img.style,{left:x/240*100+'%',top:y/420*100+'%',width:w/240*100+'%',height:h/420*100+'%'});stage.append(img);
-      }
-    });
-    if(!side.children.length)side.hidden=true;
-    if(hasDress&&list.some(i=>i.category==='bottom'))root.insertAdjacentHTML('beforeend','<p class="muted">The bottom is hidden under the one-piece garment in this preview.</p>');
-    const update=()=>{const p=ordered[Number(select.value)||0];range.value=Math.round(p.offset.scale*100)};
-    const apply=p=>{p.node.style.transform='translate('+p.offset.x+'px,'+p.offset.y+'px) scale('+p.offset.scale+')'};
-    select.onchange=update;range.oninput=()=>{const p=ordered[Number(select.value)||0];p.offset.scale=Number(range.value)/100;apply(p)};
-    root.querySelectorAll('[data-move]').forEach(b=>b.onclick=()=>{const p=ordered[Number(select.value)||0];const d=b.dataset.move;p.offset.x+=d==='left'?-3:d==='right'?3:0;p.offset.y+=d==='up'?-3:d==='down'?3:0;apply(p)});
-    root.querySelector('.figure-reset').onclick=()=>{const p=ordered[Number(select.value)||0];p.offset={x:0,y:0,scale:1};apply(p);update()};
-    root.querySelector('.figure-toggle').onclick=()=>{root.innerHTML='<div class="autoPieces">'+list.map(i=>'<div><img alt="'+esc(i.name)+'" src="'+esc(i.photo)+'"><span>'+esc(i.name)+'</span></div>').join('')+'</div><button type="button" class="secondary figure-back">Show mannequin</button>';root.querySelector('.figure-back').onclick=()=>{delete root.dataset.mounted;mountMannequin(root)}};
-    if(illustrated.length)root.querySelector('.figure-toggle').textContent='Show original photos';
-    update();
-  }).catch(()=>{if(root.isConnected)fallback()});
+// A closed polygon lets the user trace a garment without touching stored pixels.
+async function tracePiece(host,p,done){
+ host.replaceChildren();
+ const c=await garmentCanvas(/^data:image\/(png|jpeg|webp);base64,/.test(p.i.originalPhoto)?p.i.originalPhoto:p.i.photo),ctx=c.getContext('2d'),points=[];
+ const base=ctx.getImageData(0,0,c.width,c.height);
+ host.innerHTML='<p>Tap around the outline of one piece. Include the whole garment, then close the outline with Apply. Changes last for this preview.</p><div class="actions"><button class="secondary">Undo</button><button disabled>Apply</button><button class="secondary">Cancel</button></div>';
+ host.prepend(c);c.className='trace';
+ const [undo,apply,cancel]=host.querySelectorAll('button');
+ function paint(){
+  ctx.putImageData(base,0,0);ctx.beginPath();
+  points.forEach(([x,y])=>ctx.lineTo(x,y));ctx.closePath();
+  ctx.strokeStyle='#111';ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle='white';ctx.lineWidth=2;ctx.stroke();
+  for(const [x,y] of points){ctx.fillStyle='white';ctx.fillRect(x-3,y-3,6,6)}
+  apply.disabled=points.length<3;
+ }
+ c.onclick=e=>{const r=c.getBoundingClientRect();points.push([(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]);paint()};
+ undo.onclick=()=>{points.pop();paint()};cancel.onclick=()=>host.replaceChildren();
+ apply.onclick=()=>{
+   const xs=points.map(a=>a[0]),ys=points.map(a=>a[1]),x=Math.min(...xs),y=Math.min(...ys);
+   const w=Math.max(...xs)-x,h=Math.max(...ys)-y;
+   if(w<5||h<5)return note('Trace a larger outline.');
+   ctx.putImageData(base,0,0);ctx.globalCompositeOperation='destination-in';ctx.fillStyle='white';ctx.fill();
+   p.src=trimPiece(c,[x,y,w,h]);host.replaceChildren();done();
+ };
+}
+async function mountMannequin(root){
+ if(root.dataset.mounted)return;root.dataset.mounted='1';
+ const list=JSON.parse(root.dataset.mannequin).map(id=>items.find(i=>i.id===id)).filter(Boolean);
+ const order=['bottom','shoes','top','outerwear','accessory'];
+ const pieces=list.map(i=>({i,x:0,y:0,s:1})).sort((a,b)=>order.indexOf(a.i.category)-order.indexOf(b.i.category));
+ for(const p of pieces){if(!root.isConnected)return;p.src=p.initial=await makeCutout(p.i.photo)}
+ if(!root.isConnected||!pieces.length)return;
+ const layered=pieces.some(p=>p.i.category==='outerwear')&&pieces.some(p=>p.i.category==='top');
+ const dress=pieces.some(p=>isPreviewDress(p.i));
+ const visible=p=>!dress||p.i.category!=='bottom'||isPreviewDress(p.i);
+ const missing=()=>pieces.filter(p=>visible(p)&&!p.src);
+ root.innerHTML='<div class="view-switch"><button>Studio</button><button>Cutouts</button><button>Lookbook</button><button>Photos</button></div><div class="studio-board"></div><p class="muted figure-note"></p><details class="figure-controls"><summary>Adjust pieces &amp; cutouts</summary><label>Piece<select></select></label><div class="figure-move"><button aria-label="Move left">←</button><button aria-label="Move up">↑</button><button aria-label="Move down">↓</button><button aria-label="Move right">→</button></div><label>Size<input type="range" min="45" max="175" value="100"></label><div class="actions"><button>Bring forward</button><button>Trace cutout</button><button>Reset piece</button><button>Worn photo</button></div><div class="trace-host"></div></details>';
+ const q=s=>root.querySelector(s),board=q('.studio-board'),select=q('select'),size=q('input'),tabs=[...root.querySelectorAll('.view-switch button')];
+ const current=()=>pieces[+select.value];
+ if(layered){
+   q('.figure-note').insertAdjacentHTML('beforebegin','<label class="layer-option"><input type="checkbox" checked> Simulate an open jacket</label>');
+   q('.layer-option input').onchange=()=>show(0);
+ }
+ pieces.forEach((p,n)=>{p.z=n+1;select.add(new Option(p.i.name,n))});
+ function transform(p){if(p.el){p.el.style.transform='translate('+p.x+'px,'+p.y+'px) scale('+p.s+')';p.el.style.zIndex=p.z}}
+ function choose(p){select.value=pieces.indexOf(p);size.value=p.s*100}
+ let mode=pieces.every(p=>p.i.category==="accessory")?1:3;
+ function show(next){
+  mode=next;tabs.forEach((b,n)=>b.setAttribute('aria-pressed',[3,0,1,2][n]===mode));
+  board.className='studio-board mode'+mode;board.replaceChildren();
+  q('.figure-controls').hidden=mode===3;
+  if(mode===3){
+    if(layered)q('.layer-option').hidden=true;
+    mountFitting(board,pieces,q('.figure-note'));return;
+  }
+  if(!mode)board.innerHTML='<div class="figure-stage"><div class="tailor"></div></div><div class="figure-accessories"></div>';
+  for(const p of pieces){
+   p.el=null;
+   if(!mode&&(!visible(p)||!p.src))continue;
+   const im=new Image();im.alt=p.i.name;im.src=mode===2&&/^data:image\/(png|jpeg|webp);base64,/.test(p.i.originalPhoto)?p.i.originalPhoto:mode===2?p.i.photo:p.src||p.i.photo;
+   if(mode){
+    const card=document.createElement('figure'),caption=document.createElement('figcaption');
+    caption.textContent=p.i.name+' · '+describePhotoColor(p.i.color);
+    if(p.src&&mode===1)im.className='floating';
+    card.append(im,caption);board.append(card);continue;
+   }
+   p.el=im;
+   if(p.i.category==='accessory'){im.className='figure-accessory';q('.figure-accessories').append(im)}
+   else{
+    const [x,y,w,h]=garmentBox(p.i);im.className='figure-piece';
+    if(p.i.category==='outerwear'&&q('.layer-option input')?.checked)im.style.clipPath='polygon(0 0,39% 0,45% 40%,39% 100%,0 100%,0 0,100% 0,100% 100%,61% 100%,55% 40%,61% 0)';
+    Object.assign(im.style,{left:x/2.4+'%',top:y/4.1+'%',width:w/2.4+'%',height:h/4.1+'%'});
+    q('.figure-stage').append(im);
+   }
+   im.draggable=false;transform(p);
+   im.onpointerdown=e=>{
+    if(!q('details').open)return;
+    choose(p);im.setPointerCapture(e.pointerId);const x=e.clientX-p.x,y=e.clientY-p.y;
+    im.onpointermove=a=>{if(im.hasPointerCapture(a.pointerId)){p.x=a.clientX-x;p.y=a.clientY-y;transform(p)}};
+   };
+  }
+  if(layered)q('.layer-option').hidden=mode!==0;
+  const gaps=missing();
+  q('.figure-note').textContent=(gaps.length?(mode===0?'Missing cutouts for ':'Original photos used for ')+gaps.map(p=>p.i.name).join(', ')+'. Trace a cutout under Adjust pieces. ':'')+(dress&&!mode?'One-piece preview hides separate bottoms. ':'')+'Preview only. Fit and drape may differ.';
+ }
+ tabs.forEach((b,n)=>b.onclick=()=>show([3,0,1,2][n]));
+ select.onchange=()=>{choose(current());q('.trace-host').replaceChildren()};
+ root.querySelectorAll('details button').forEach(b=>b.className='secondary');
+ root.querySelectorAll('.figure-move button').forEach((b,n)=>b.onclick=()=>{const p=current();if(mode)show(0);p.x+=[-4,0,0,4][n];p.y+=[0,-4,4,0][n];transform(p)});
+ size.oninput=()=>{if(mode)show(0);current().s=size.value/100;transform(current())};
+ const [front,trace,reset,worn]=root.querySelectorAll('details .actions button');
+ front.onclick=()=>{if(mode)show(0);current().z=Math.max(...pieces.map(p=>p.z))+1;transform(current())};
+ worn.onclick=()=>wornPiece(q('.trace-host'),current(),()=>show(missing().length?1:0)).catch(()=>note('Try tracing the original instead.'));
+ trace.onclick=()=>tracePiece(q('.trace-host'),current(),()=>show(missing().length?1:0)).catch(()=>note('Could not open the original photo.'));
+ reset.onclick=()=>{const p=current();Object.assign(p,{s:1,x:0,y:0,z:+select.value+1,src:p.initial});choose(p);q('.trace-host').replaceChildren();show(missing().length?1:0)};
+ choose(missing()[0]||pieces[0]);show(mode);
 }
 const figureVisibility=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
   for(const e of entries)if(e.isIntersecting){figureVisibility.unobserve(e.target);mountMannequin(e.target)}
@@ -136,3 +163,30 @@ const figureObserver=new MutationObserver(records=>{
   }
 });
 figureObserver.observe(document.body,{childList:true,subtree:true});
+
+// Optional extra step for a garment photographed on a person. The model
+// labels all clothing together, so the user still chooses the garment.
+async function wornPiece(host,p,done){
+ const c=await garmentCanvas(p.i.photo),ctx=c.getContext('2d');
+ const worker=new Worker('./vision-worker.js?v=36');
+ const message=document.createElement('p');message.textContent='Looking for worn clothing…';host.replaceChildren(message);
+ const finish=text=>{clearTimeout(timer);worker.terminate();message.textContent=text};
+ const timer=setTimeout(()=>finish('Detector unavailable. Try tracing instead.'),30000);
+ worker.onerror=()=>finish('Detector unavailable. Try tracing instead.');
+ worker.onmessage=async({data})=>{
+  try{
+   if(!message.isConnected){finish('');return}
+   if(data.type==='ready'){const bitmap=await createImageBitmap(c);worker.postMessage({type:'segment',bitmap,id:1},[bitmap]);return}
+   if(data.type!=='mask')throw Error();
+   const w=c.width,h=c.height,mask=refineClothingMask(clothingMaskAtSize(data.labels,data.width,data.height,w,h),w,h);
+   if(maskCoverage(mask)<.02)throw Error();
+   const image=ctx.getImageData(0,0,w,h);
+   for(let j=0;j<mask.length;j++)if(!mask[j])image.data[4*j+3]=0;
+   ctx.putImageData(image,0,0);
+   finish('');
+   const selected={i:{photo:c.toDataURL()}};
+   await tracePiece(host,selected,()=>{p.src=selected.src;done()});
+  }catch{finish('Could not separate clothing. Try Trace cutout.')}
+ };
+ worker.postMessage({type:'init'});
+}

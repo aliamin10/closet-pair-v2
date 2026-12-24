@@ -5,7 +5,11 @@ function mountCopyLook(body){
   const original=document.createElement('canvas'),base=document.createElement('canvas');
   const upper=q('.copy-upper'),lower=q('.copy-lower'),jacket=q('.copy-jacket'),hasJacket=q('.copy-has-jacket');
   const shoes=q('.copy-shoes'),results=q('.copy-results'),confirm=q('.copy-confirm'),find=q('.copy-find');
-  let reviewed=false;
+  let reviewed=false,manualNeeded=new Set();
+  function edited(el){
+    results.innerHTML='';
+    if(manualNeeded.delete(el)&&!manualNeeded.size)ready();
+  }
   confirm.onchange=()=>{find.disabled=!reviewed||!confirm.checked};
   function resetReview(){reviewed=false;confirm.checked=false;find.disabled=true}
   function ready(){reviewed=true;find.disabled=!confirm.checked}
@@ -21,14 +25,14 @@ function mountCopyLook(body){
       ctx.putImageData(im,0,0);
     }
   }
-  function manual(message){stop();mask=null;paint();ready();status.textContent=message+' Use the color controls or tap each region to correct it.'}
+  function manual(message){stop();mask=null;paint();reviewed=false;confirm.checked=false;find.disabled=true;manualNeeded=new Set([upper,lower]);status.textContent=message+' Use the color controls or tap each region to correct it.'}
   function crop(){
     ++generation;stop();resetReview();mask=null;region='';review.hidden=true;results.innerHTML='';
     mountOutfitCrop(editor,original,box,apply);
     status.textContent='Crop to the person whose colors you want.';
   }
   function apply(b){
-    box=b;resetReview();const id=++generation;editor.hidden=true;review.hidden=false;results.innerHTML='';
+    box=b;manualNeeded.clear();resetReview();const id=++generation;editor.hidden=true;review.hidden=false;results.innerHTML='';
     const x=Math.round(b.x*original.width),y=Math.round(b.y*original.height);
     const w=Math.max(1,Math.min(original.width-x,Math.round(b.w*original.width))),h=Math.max(1,Math.min(original.height-y,Math.round(b.h*original.height)));
     const scale=Math.min(1,640/Math.max(w,h));
@@ -38,7 +42,7 @@ function mountCopyLook(body){
     if(!window.Worker||!window.createImageBitmap){manual('Automatic detection is unavailable.');return}
     status.textContent='Loading the on-device clothing detector…';
     try{
-      worker=new Worker('./vision-worker.js?v=34');
+      worker=new Worker('./vision-worker.js?v=36');
       timeout=setTimeout(()=>{if(id===generation)manual('Detection timed out.')},60000);
       worker.onerror=()=>{if(id===generation)manual('The detector could not start.')};
       worker.onmessage=async({data})=>{
@@ -58,12 +62,13 @@ function mountCopyLook(body){
           const full=refineClothingMask(clothingMaskAtSize(data.labels,data.width,data.height,W,H),W,H);
           const main=isolateMainClothing(data.labels,data.width,data.height,full,W,H);
           mask=main.mask;
+          if(main.multiple||possiblePeopleSplit(full,W,H)){manual('Several people may be visible. Crop to one person or select colors manually.');return}
           if(maskCoverage(mask)<.015){manual('Very little clothing was detected.');return}
           let y0=H,y1=0;for(let p=0;p<mask.length;p++)if(mask[p]){const row=Math.floor(p/W);y0=Math.min(y0,row);y1=Math.max(y1,row)}
           const mid=Math.round(y0+(y1-y0)*.48),pixels=base.getContext('2d').getImageData(0,0,W,H);
           const topMask=maskInRect(mask,W,H,{x0:0,y0,x1:W,y1:mid});
           const lowMask=maskInRect(mask,W,H,{x0:0,y0:mid,x1:W,y1:y1+1});
-          const a=extractPhotoPalette(pixels,topMask,1)[0],b=extractPhotoPalette(pixels,lowMask,1)[0];
+          const a=extractPhotoPalette(pixels,topMask,5)[0],b=extractPhotoPalette(pixels,lowMask,5)[0];
           if(!a||!b){manual('Both body regions could not be read.');return}
           upper.value=jacket.value=a.color;lower.value=b.color;paint();
           status.textContent=main.multiple||possiblePeopleSplit(full,W,H)?'Several people may be visible. Adjust the crop to your person before using these colors.':'Highlighted clothing was used. Upper and lower regions are estimates. Check both colors.';
@@ -83,13 +88,13 @@ function mountCopyLook(body){
     im.onerror=()=>{URL.revokeObjectURL(url);status.textContent='Could not open that photo.'};im.src=url;
   };
   q('.copy-adjust').onclick=crop;
-  hasJacket.onchange=()=>{q('.copy-jacket-wrap').hidden=q('.copy-pick-jacket').hidden=!hasJacket.checked;if(hasJacket.checked)jacket.value=upper.value;results.innerHTML=''};
-  [upper,lower,jacket,shoes].forEach(el=>el.oninput=()=>{results.innerHTML=''});
+  hasJacket.onchange=()=>{q('.copy-jacket-wrap').hidden=q('.copy-pick-jacket').hidden=!hasJacket.checked;if(hasJacket.checked){jacket.value=upper.value;status.textContent='Jacket starts with the upper color. Tap the jacket and inner layer separately if they differ.'}results.innerHTML=''};
+  [upper,lower,jacket,shoes].forEach(el=>el.oninput=()=>edited(el));
   body.querySelectorAll('.copy-pick').forEach(b=>b.onclick=()=>{region=b.dataset.region;status.textContent='Tap the '+region+' clothing color in the photo.'});
   canvas.onpointerdown=e=>{
     if(!region)return;const r=canvas.getBoundingClientRect();
     const x=Math.round((e.clientX-r.left)*canvas.width/r.width),y=Math.round((e.clientY-r.top)*canvas.height/r.height);
-    const color=spotColor(base,x,y);if(color){({upper,lower,jacket})[region].value=color;status.textContent='Color updated.';region='';results.innerHTML=''}
+    const color=spotColor(base,x,y);if(color){({upper,lower,jacket})[region].value=color;edited(({upper,lower,jacket})[region]);status.textContent=manualNeeded.size?'Choose the other body color too.':'Color updated.';region='';results.innerHTML=''}
   };
   q('.copy-find').onclick=()=>{
     if(!reviewed||!confirm.checked)return;
@@ -99,18 +104,18 @@ function mountCopyLook(body){
       const lab=colorLab(...rgb(color));
       return {category,color,choices:items.filter(i=>i.category===category&&!isPreviewDress(i)).map(i=>({i,d:photoLabDistance(lab,colorLab(...rgb(i.color)))})).sort((a,b)=>a.d-b.d)};
     });
-    const missing=ranked.filter(r=>!r.choices.length||r.choices[0].d>36);
+    const missing=ranked.filter(r=>!r.choices.length||r.choices[0].d>24);
     if(missing.length){
       results.innerHTML='<h3>No close color match</h3><p>Missing from your closet or no close color found.</p><ul>'+missing.map(r=>'<li>'+esc(colorName(r.color)+' '+(r.category==='outerwear'?'jacket':r.category))+'</li>').join('')+'</ul>';return;
     }
     let options=[{list:[],d:0}];
     for(const r of ranked){
-      const next=[];for(const o of options)for(const c of r.choices.slice(0,3))if(c.d<=36)next.push({list:[...o.list,c.i],d:o.d+c.d});
+      const next=[];for(const o of options)for(const c of r.choices.slice(0,3))if(c.d<=24)next.push({list:[...o.list,c.i],d:o.d+c.d});
       options=next.sort((a,b)=>a.d-b.d).slice(0,3);
     }
     results.innerHTML='<h3>Color match options</h3><p class="muted">Closest available colors. Preview does not show real fit.</p>'+options.map((o,n)=>{
       const list=selected?[...o.list,selected]:o.list;
-      return '<article class="autoLook"><h4>Option '+(n+1)+'</h4>'+mannequinMarkup(list)+'<p>'+list.map(i=>esc(i.name)).join(' · ')+'</p><div class="actions">'+lookButton(list)+'</div></article>';
+      return '<article class="autoLook"><h4>Option '+(n+1)+'</h4>'+mannequinMarkup(list)+'<p>'+list.map((i,j)=>esc(i.name)+' · '+esc(describePhotoColor(i.color))+(j<targets.length?' ('+(photoLabDistance(colorLab(...rgb(i.color)),colorLab(...rgb(targets[j][1])))<8?'very close to ':'similar to ')+esc(describePhotoColor(targets[j][1]))+' '+(targets[j][0]==='outerwear'?'jacket':targets[j][0])+')':' (your choice)')).join('<br>')+'</p><div class="actions">'+lookButton(list)+'</div></article>';
     }).join('');
     wireLookButtons(results);
   };
