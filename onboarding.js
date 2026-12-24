@@ -18,7 +18,7 @@ function showNotes(){
 $('#guide')?.remove();$('#backupNote')?.remove();
 let anchor=main.querySelector('.checkchoices')||main.querySelector('#search')?.previousElementSibling;
 if(!anchor)return;
-anchor.insertAdjacentHTML('beforebegin',backupCard()||guideCard());
+if(anchor.matches('.checkchoices'))main.insertAdjacentHTML('beforeend',backupCard()||guideCard());else anchor.insertAdjacentHTML('beforebegin',backupCard()||guideCard());
 if($('#guide')){$('#guideAdd').onclick=()=>startAdd();$('#guideSkip').onclick=()=>{setFlag('guide-done',1);$('#guide').remove()}}
 if($('#backupNote')){$('#backupGo').onclick=()=>{go('settings');$('#export').scrollIntoView({block:'center'})};$('#backupLater').onclick=()=>{setFlag('backed-up',ownItems().length);showNotes()}}
 }

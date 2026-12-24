@@ -7,7 +7,7 @@ function isolatePixels(pixels){
    const fail=()=>{clearTimeout(timer);cutWorker?.terminate();cutWorker=null;resolve(null)};
    const timer=setTimeout(fail,6000);
    try{
-    cutWorker ||= new Worker('./cut-worker.js?v=37');
+    cutWorker ||= new Worker('./cut-worker.js?v=37.1');
     cutWorker.onerror=fail;
     cutWorker.onmessage=e=>{clearTimeout(timer);resolve(e.data);idleCut=setTimeout(()=>{cutWorker?.terminate();cutWorker=null},15000)};
     cutWorker.postMessage(pixels,[pixels.data.buffer]);

@@ -226,3 +226,24 @@ function evaluateWeightedPhotoLook(list,weights) {
   ];
   return {points,first,second,change,details,why:first+' '+second};
 }
+
+// Compare suggested shades with saved pieces, checking the complete look
+// before recommending an actual substitution.
+function personalIdeas(ideas,list,photo){
+ const used=new Set(list.map(i=>i.id)),base=photo?0:score(list).points;
+ return ideas.map(idea=>{
+  const category=idea.category||(idea.source===-1?'accessory':'top');
+  const lab=colorLab(...rgb(idea.color));
+  const choices=items.filter(i=>!used.has(i.id)&&i.category===category)
+    .map(i=>({i,d:photoLabDistance(lab,colorLab(...rgb(i.color)))}))
+    .filter(c=>c.d<=15).sort((a,b)=>a.d-b.d);
+  const hit=choices.find(({i})=>photo||score([...list.filter(p=>p.category!==category),i]).points>=base);
+  const anchor=list.find((i,n)=>i.category!==category&&n!==idea.source)||list[0];
+  const delta=Math.abs(lab[0]-colorLab(...rgb(anchor.color))[0]);
+  const why=delta>34?'It adds light–dark contrast against '+describePhotoColor(anchor.color)+'.':
+    family(idea.color)==='neutral'?'A neutral keeps the other colors in focus.':'Its brightness stays close to '+describePhotoColor(anchor.color)+'.';
+  if(!hit)return {...idea,text:idea.text+' '+why+' No suitable '+describePhotoColor(idea.color)+' '+category+' in your closet.'};
+  used.add(hit.i.id);
+  return {...idea,owned:true,text:idea.text+' '+why+' From your closet, try '+hit.i.name+' ('+describePhotoColor(hit.i.color)+').'};
+ }).sort((a,b)=>Number(!!b.owned)-Number(!!a.owned));
+}

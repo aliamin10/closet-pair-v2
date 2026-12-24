@@ -6,7 +6,7 @@ function analyzeOutfitPhoto(pixels,mask,colors,context={}) {
   if(mask&&pixels&&colors.length){
     const {width:w,height:h,data}=pixels;
     const all=context.allPalette?.map(e=>e.color)||colors;
-    const labs=all.map(c=>colorLab(...rgb(c))),selected=all.map(c=>colors.includes(c));
+    const labs=all.map((c,i)=>colorLab(...rgb(context.allPalette?.[i]?.original||c))),selected=all.map((c,i)=>context.allPalette?.[i]?.enabled!==false&&colors.includes(c));
     const counts=colors.map(()=>0),zones=Array.from({length:3},()=>colors.map(()=>0));
     let total=0,y0=h,y1=0,edge=0,checks=0;
     for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(mask[y*w+x]){y0=Math.min(y0,y);y1=Math.max(y1,y)}

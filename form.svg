@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 410">
+<defs>
+<linearGradient id="metal"><stop stop-color="#524a40"/><stop offset=".36" stop-color="#e7d9bd"/><stop offset=".65" stop-color="#9c8a72"/><stop offset="1" stop-color="#443d35"/></linearGradient>
+<linearGradient id="linen"><stop stop-color="#968b7e"/><stop offset=".18" stop-color="#d3c9bb"/><stop offset=".38" stop-color="#efe7da"/><stop offset=".68" stop-color="#ddd3c3"/><stop offset="1" stop-color="#9e9183"/></linearGradient>
+<radialGradient id="shade"><stop stop-color="#503820" stop-opacity=".26"/><stop offset="1" stop-color="#503820" stop-opacity="0"/></radialGradient>
+</defs>
+<ellipse cx="120" cy="390" rx="106" ry="15" fill="url(#shade)"/>
+<ellipse cx="120" cy="390" rx="42" ry="5" fill="url(#metal)"/>
+<path fill="url(#metal)" d="M117 162h6v225l14 4h-34l14-4z"/>
+<path fill="url(#linen)" d="M104 11Q120 7 136 11L137 23C149 29 171 29 176 40L166 76C164 98 154 102 156 121Q167 148 166 166Q120 176 74 166Q73 148 84 121C86 102 76 98 74 76L64 40C69 29 91 29 103 23Z"/>
+<path d="M120 29V170M84 121Q120 126 156 121M103 23Q120 35 137 23M93 34Q106 75 96 99T92 167M147 34Q134 75 144 99T148 167" fill="none" stroke="#756c5f" stroke-opacity=".36" stroke-width=".8"/>
+<ellipse cx="120" cy="11" rx="16" ry="3" fill="url(#metal)"/><rect x="115" width="10" height="11" rx="4" fill="url(#metal)"/>
+</svg>
