@@ -163,7 +163,7 @@ function mountPhotoCheck(body) {
     const paletteUI=mode==='auto'&&paletteEntries.length;
     const names=describePhotoPalette(shown);
     $('#tapColors').innerHTML=paletteUI?paletteEntries.map((p,n)=>'<button type="button" class="palette-chip" data-color-index="'+n+'" aria-pressed="'+p.enabled+'"><i class="swatch" style="background:'+p.color+'"></i>'+esc(names[n])+' · '+(p.weight<.01?'&lt;1':Math.round(p.weight*100))+'%</button><input class="shade-edit" type="color" aria-label="Correct '+esc(names[n])+'" data-edit="'+n+'" value="'+p.color+'">').join(''):
-      shown.map((c,n)=>'<span><i class="swatch" style="background:'+c+'"></i>'+esc(names[n])+'</span>').join('');
+      shown.map((c,n)=>'<span><i class="swatch" style="background:'+c+'"></i>'+esc(names[n])+'</span><input type="color" class="shade-edit" aria-label="Correct '+esc(names[n])+'" data-edit="'+n+'" value="'+c+'">').join('');
     $('.palette-detail').hidden=!paletteUI;$('.palette-hint').hidden=!paletteUI;
     check.disabled=mode==='manual'?spots.length<2:mode!=='auto'||!paletteEntries.some(e=>e.enabled)||!confirm.checked;
     $('#confirmWrap').hidden=mode!=='auto'||!colors.length;
@@ -173,7 +173,7 @@ function mountPhotoCheck(body) {
   function manual(){
     if(busy){stopWorker();model='failed'}
     mode='manual';colors=[];paletteEntries=[];spots=[];drag=null;$('#checkResult').innerHTML='';
-    statusText('Tap at least two spots on your clothes. Add up to four colors.');paint();
+    statusText('Tap at least two spots on your clothes. Tap a color swatch to correct it.');paint();
   }
   function selectRect(r){
     if(!mask)return;
@@ -219,19 +219,29 @@ function mountPhotoCheck(body) {
     im.onerror=()=>{URL.revokeObjectURL(url);if(id===generation)statusText('Could not open this photo.')};im.src=url;
   };
   $('#adjustCrop').onclick=openCrop;
+  function refreshPalette(){
+    const scored=!!$('#checkResult .matchresult');
+    paint();
+    if(scored&&!check.disabled)check.click();
+    else $('#checkResult').replaceChildren();
+  }
   $('#tapColors').onchange=e=>{
     if(!e.target.matches('[data-edit]'))return;
-    paletteEntries[+e.target.dataset.edit].color=e.target.value;
-    colors=paletteEntries.map(p=>p.color);confirm.checked=false;$('#checkResult').innerHTML='';paint();
+    const n=Number(e.target.dataset.edit);
+    const entry=mode==='manual'?spots[n]:paletteEntries[n];
+    if(!entry)return;
+    entry.color=e.target.value;
+    if(mode==='auto')colors=paletteEntries.map(p=>p.color);
+    refreshPalette();
   };
   $('#tapColors').onclick=e=>{
     const button=e.target.closest('[data-color-index]');if(!button||mode!=='auto')return;
     const i=Number(button.dataset.colorIndex);
     if(paletteEntries[i].enabled&&paletteEntries.filter(p=>p.enabled).length===1){statusText('Keep at least one color selected.');return}
-    paletteEntries[i].enabled=!paletteEntries[i].enabled;$('#checkResult').innerHTML='';paint();
+    paletteEntries[i].enabled=!paletteEntries[i].enabled;refreshPalette();
   };
   $('#paletteDetail').onchange=()=>{if(mask&&mode==='auto'){setColors(mask);$('#checkResult').innerHTML='';paint()}};
-  confirm.onchange=paint;
+  confirm.onchange=()=>{if(!confirm.checked)$('#checkResult').replaceChildren();paint()};
   $('#fixSelection').onclick=manual;
   $('#resetSelection').onclick=manual;
   $('#choosePerson').onclick=()=>{mode='person';confirm.checked=false;colors=[];rect=null;$('#checkResult').innerHTML='';statusText(split?'Tap your side or drag a box around your clothing.':'Drag a box around your clothing.');paint()};

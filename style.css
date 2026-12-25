@@ -265,3 +265,11 @@ body:not(.reduce-motion) .matchresult,body:not(.reduce-motion) .copy-review{anim
 .board-piece.board-photo{background:var(--white);border:1px solid var(--line);border-radius:12px;padding:5px}
 .outfit-board .board-photo img{filter:none;border-radius:8px}
 .contrast .outfit-board,.contrast .board-photo{background:white;color:black;border-color:black}
+#saveDevice:not([hidden]){display:block;width:100%;margin-top:12px}
+#saveDevice[hidden]{display:none}
+.device-row select,#category{min-height:44px;font-weight:650;text-transform:capitalize}
+.device-row input[type=color],.piece-colors input[type=color],#color,#shopColor{width:52px;height:44px;padding:3px;vertical-align:middle}
+.piece-colors{margin:10px 0}
+.piece-colors summary{padding:12px 0;cursor:pointer}
+.piece-colors label{display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}
+.piece-colors input{flex:none}

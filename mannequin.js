@@ -11,7 +11,7 @@ function isolatePixels(pixels){
    };
    const timer=setTimeout(fail,6000);
    try{
-    cutWorker ||= new Worker('./cut-worker.js?v=43');
+    cutWorker ||= new Worker('./cut-worker.js?v=45');
     cutWorker.onerror=fail;
     cutWorker.onmessage=e=>{clearTimeout(timer);resolve(e.data);idleCut=setTimeout(()=>{cutWorker?.terminate();cutWorker=null},15000)};
     cutWorker.postMessage(pixels);
@@ -42,7 +42,7 @@ function makeCutout(src){
  if(cutoutCache.size>=24)cutoutCache.delete(cutoutCache.keys().next().value);
  cutoutCache.set(src,task);return task;
 }
-function isPreviewDress(i){return /\b(dress|gown|jumpsuit|romper)\b/i.test(i.name)&&! /\bdress (shirt|shoes|pants|trousers)\b/i.test(i.name)}
+function isPreviewDress(i){return pieceSlot(i)==='one-piece'}
 
 // Keep the existing entry point used by Check, Copy this look and Outfits.
 function mannequinMarkup(list){
@@ -62,7 +62,7 @@ async function mountBoard(root){
   const cut=await makeCutout(item.photo);
   const original=/^data:image\/(png|jpeg|webp|gif);base64,/i.test(item.originalPhoto)?item.originalPhoto:item.photo;
   const box=document.createElement('div'),image=new Image();
-  const slot=isPreviewDress(item)?'top':item.category;
+  const slot=pieceSlot(item);
   box.className='board-piece';
   image.alt=item.name||slot;
   function showPhoto(){
@@ -75,39 +75,39 @@ async function mountBoard(root){
   pieces.push({slot,box,cut});
  }
  if(!root.isConnected)return;
- const take=slot=>{
-  const n=pieces.findIndex(p=>p.slot===slot);
-  return n<0?null:pieces.splice(n,1)[0];
- };
- const upper=take('top'),jacket=take('outerwear'),lower=take('bottom'),shoes=take('shoes');
+ const take=(...slots)=>pieces.filter(p=>slots.includes(p.slot));
+ const tops=take('one-piece','top');
+ const layers=[...take('mid-layer'),...take('outerwear')];
+ const bottoms=take('bottom'),shoes=take('shoes');
+ const sides=pieces.filter(p=>!['top','bottom','one-piece','mid-layer','outerwear','shoes'].includes(p.slot));
  const layout=document.createDocumentFragment();
  function row(style,entries){
   const group=document.createElement('div');
   group.className='board-row '+style;
-  for(const p of entries)if(p)group.append(p.box);
-  if(group.childElementCount)layout.append(group);
+  for(const p of entries)group.append(p.box);
+  layout.append(group);
+  return group;
  }
- row('board-upper'+(upper?.cut&&jacket?.cut?' layered':''),[upper,jacket]);
- const sides=pieces.splice(0,2);
- if(lower){
-  const middle=document.createElement('div');
-  middle.className='board-lower';
-  middle.append(lower.box);
-  if(sides.length){
-   const rail=document.createElement('div');
-   rail.className='board-side';
-   for(const p of sides)rail.append(p.box);
-   middle.append(rail);
-  }
-  layout.append(middle);
- }else if(sides.length&&layout.firstChild?.childElementCount===1){
-  const rail=document.createElement('div');
-  rail.className='board-side';
-  for(const p of sides)rail.append(p.box);
-  layout.firstChild.append(rail);
- }else pieces.unshift(...sides);
- while(pieces.length)row('board-extras',pieces.splice(0,3));
- row('board-shoes',[shoes]);
+ function sideRail(parent){
+  const rail=document.createElement('div');rail.className='board-side';
+  for(const p of sides.splice(0,2))rail.append(p.box);
+  parent.append(rail);
+ }
+ while(tops.length||layers.length){
+  const pair=[];
+  if(tops.length)pair.push(tops.shift());
+  if(layers.length)pair.push(layers.shift());
+  while(pair.length<2&&(tops.length||layers.length))pair.push((tops.length?tops:layers).shift());
+  const overlap=pair.length===2&&pair.every(p=>p.cut)&&pair.some(p=>['mid-layer','outerwear'].includes(p.slot));
+  const upper=row('board-upper'+(overlap?' layered':''),pair);
+  if(!bottoms.length&&pair.length===1&&sides.length)sideRail(upper);
+ }
+ for(const bottom of bottoms){
+  const middle=row('board-lower',[bottom]);
+  if(sides.length)sideRail(middle);
+ }
+ while(sides.length)row('board-extras',sides.splice(0,3));
+ while(shoes.length)row('board-shoes',shoes.splice(0,2));
  root.replaceChildren(layout);
 }
 const figureVisibility=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
