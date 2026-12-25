@@ -241,10 +241,12 @@ function compactLook(r,extra='',n=null){
 }
 function showCheckResult(list,photo,photoReport=null){
  const r=score(list,{photo:photo||list.some(i=>i.temporary),weights:photoReport?.weights});
- const ideas=personalIdeas(suggestColorChanges(list,{photo,weights:photoReport?.weights,preferred:preferredForm,penalty:photo?0:Math.min(40,(dislikes[r.key]||0)*12)}),list,photo);
- const tip=ideas[0]?.text.match(/^.*?[.!?](?=\s|$)/)?.[0]||ideas[0]?.text;
- const explanation=tip?ideas[0].text.slice(tip.length).trim():'';
- const suggestions=ideas.length>1?'<h3>Other ideas</h3><ul class="color-ideas">'+ideas.slice(1).map(i=>'<li><i class="swatch" style="background:'+i.color+'"></i><div>'+esc(i.text)+(i.gain>0&&!photo&&!i.owned?'<small>Estimated +'+i.gain+' points</small>':'')+'</div></li>').join('')+'</ul>':'';
+ const ideas=personalIdeas(suggestColorChanges(list,{photo,weights:photoReport?.weights,preferred:preferredForm,penalty:photo?0:Math.min(40,(dislikes[r.key]||0)*12)}),list,photo,photoReport?.weights);
+ const styleIssue=!photo&&r.details.some(d=>d.label==='Style and formality'&&d.text===r.first);
+ const tip=styleIssue?r.change:ideas[0]?.text.match(/^.*?[.!?](?=\s|$)/)?.[0]||ideas[0]?.text;
+ const explanation=styleIssue?'':tip?ideas[0].text.slice(tip.length).trim():'';
+ const otherIdeas=styleIssue?ideas:ideas.slice(1);
+ const suggestions=otherIdeas.length?'<h3>Other ideas</h3><ul class="color-ideas">'+otherIdeas.map(i=>'<li><i class="swatch" style="background:'+i.color+'"></i><div>'+esc(i.text)+(i.gain>0&&!photo&&!i.owned?'<small>Estimated +'+i.gain+' points</small>':'')+'</div></li>').join('')+'</ul>':'';
  const source=photo?window.shareSource:null;
  const picture=photo?(source?'<img class="result-photo" alt="Your cropped outfit">':''):mannequinMarkup(list);
  const include=source?'<label class="include-photo"><input type="checkbox" checked id="sharePhoto"> Include photo on card</label>':'';

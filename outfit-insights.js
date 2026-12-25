@@ -27,7 +27,7 @@ function analyzeOutfitPhoto(pixels,mask,colors,context={}) {
       report.weights=counts.map(n=>n/total);
       report.palette=colors.map((color,n)=>({color,percent:Math.round(counts[n]/total*1000)/10})).filter(c=>c.percent>0);
       const dominant=z=>z.reduce((best,n,i)=>n>z[best]?i:best,0);
-      const zonesText=zones.map((z,i)=>z.some(Boolean)?['upper','middle','lower'][i]+' '+describePhotoColor(colors[dominant(z)]):null).filter(Boolean);
+      const zonesText=zones.map(z=>z.map((v,i)=>report.weights[i]>=MIN_COLOR_SHARE?v:0)).map((z,i)=>z.some(Boolean)?['upper','middle','lower'][i]+' '+describePhotoColor(colors[dominant(z)]):null).filter(Boolean);
       if(zonesText.length>1)report.notes.push(['Color placement','Main tones by area are '+zonesText.join(', ')+'. This assumes an upright photo.']);
       if(checks>=30){
         texture=edge/checks;
@@ -39,7 +39,10 @@ function analyzeOutfitPhoto(pixels,mask,colors,context={}) {
     report.palette=colors.map(color=>({color,percent:null}));
     report.notes.push(['Selection','Manual spots show sampled colors only. Area and surface estimates need an automatic mask.']);
   }
-  const weights=report.weights||colors.map(()=>1/Math.max(1,colors.length));
+  const main=mainPalette(colors,report.weights);
+  colors=main.list;
+  const mass=main.weights?.reduce((sum,w)=>sum+w,0);
+  const weights=mass?main.weights.map(w=>w/mass):colors.map(()=>1/Math.max(1,colors.length));
   const ordered=colors.map((c,i)=>({c,w:weights[i]||0})).sort((a,b)=>b.w-a.w);
   if(ordered.length){
     const top=ordered[0],accent=ordered[1];
@@ -56,10 +59,10 @@ function analyzeOutfitPhoto(pixels,mask,colors,context={}) {
     'The tones have similar brightness. A lighter or darker accent could add definition.']);
   let near=0,opposite=0,clash=0;
   for(let a=0;a<colors.length;a++)for(let b=a+1;b<colors.length;b++){
-    if(family(colors[a])==='neutral'||family(colors[b])==='neutral'||Math.min(weights[a],weights[b])<.025)continue;
+    if(family(colors[a])==='neutral'||family(colors[b])==='neutral')continue;
     const [ha,sa]=hsv(colors[a]),[hb,sb]=hsv(colors[b]),gap=distance(ha,hb);
     if(Math.min(sa,sb)<.3)continue;
-    if(gap<=35)near++;else if(gap>=150)opposite++;else if(gap>55&&gap<120)clash++;
+    if(gap<=35)near++;else if(gap>=150)opposite++;else if(colorTension(colors[a],colors[b],gap)>.55||(gap>55&&gap<120))clash++;
   }
   report.notes.push(['Harmony',clash?'Some distinct hues may compete. Consider simplifying one accent.':
     opposite?'Opposite hues create deliberate contrast.':near?'Nearby hues connect the palette.':
@@ -71,9 +74,9 @@ function analyzeOutfitPhoto(pixels,mask,colors,context={}) {
   });
   if(warm+cool>.12)report.notes.push(['Temperature',warm>cool*1.5?'Warm hues lead the selected palette.':
     cool>warm*1.5?'Cool hues lead the selected palette.':'Warm and cool hues both appear in the selected palette.']);
-  const accents=ordered.filter(c=>c.w>=.03&&c.w<.18).slice(0,3);
+  const accents=ordered.filter(c=>c.w<.18).slice(0,3);
   if(accents.length)report.notes.push(['Accent tones','Smaller color groups include '+accents.map(c=>describePhotoColor(c.c)).join(', ')+'.']);
-  const colorful=colors.filter((c,i)=>family(c)!=='neutral'&&weights[i]>=.04).length;
+  const colorful=colors.filter((c,i)=>family(c)!=='neutral').length;
   report.notes.push(['Style cues',colorful<=1?'A restrained hue range can support a minimalist direction.':
     'Several prominent hues can create an expressive direction. Repeating one tone may connect the look.']);
   if(context.style){
@@ -97,5 +100,5 @@ function renderOutfitInsights(report) {
   return '<section class="photo-insights"><h3>Detailed photo analysis</h3><div class="insight-palette">'+
     report.palette.map((p,n)=>'<span><i class="swatch" style="background:'+p.color+'"></i>'+esc(names[n])+(p.percent===null?'':' · '+p.percent+'%')+'</span>').join('')+
     '</div><dl>'+rows.map(([label,text])=>'<div><dt>'+esc(label)+'</dt><dd>'+esc(text)+'</dd></div>').join('')+
-    '</dl><p class="muted">Estimates use the selected clothing area. Lighting and overlap can affect them. Fit, fabric and style cannot be confirmed from this model.</p></section>';
+    '</dl><p class="muted">'+(report.weights?'Colors below 5% of the reviewed clothing area are shown but excluded from scoring and advice.':'Tapped colors have no area estimate.')+' Lighting can affect the result.</p></section>';
 }

@@ -1,6 +1,40 @@
+// Only automatic masks supply area measurements. Keep the full palette for
+// inspection, but base the assessment and recommendations on visible groups.
+const MIN_COLOR_SHARE=.05;
+function mainPalette(list,weights){
+ if(!weights||weights.length!==list.length)return {list,weights:null};
+ const keep=list.map((_,i)=>i).filter(i=>weights[i]>=MIN_COLOR_SHARE);
+ return {list:keep.map(i=>list[i]),weights:keep.map(i=>weights[i])};
+}
+// Strong color competition peaks around a quarter turn of the color wheel.
+// Soft shades, close hues and complementary pairs retain their existing credit.
+function colorTension(a,b,gap){
+ const [,sa,va]=hsv(a),[,sb,vb]=hsv(b);
+ const separation=Math.max(0,Math.min(1,(gap-40)/25,(150-gap)/25));
+ const intensity=Math.max(0,Math.min(1,(Math.min(sa*va,sb*vb)-.28)/.44));
+ return separation*intensity;
+}
+function vividGroups(colors){
+ const hues=[];
+ for(const c of colors){
+  const [h,s,v]=hsv(c);
+  if(family(c)!=='neutral'&&s>.65&&v>.70)hues.push(h);
+ }
+ const groups=[];
+ for(const h of hues.sort((a,b)=>a-b))if(groups.every(g=>distance(g,h)>35))groups.push(h);
+ return groups.length;
+}
+function mainConcern(tension,vivid){
+ if(vivid>2)return 'Several vivid colors compete for attention.';
+ if(tension>.55)return 'Two strong colors compete for attention.';
+ return '';
+}
 // Explainable outfit scoring. Only use details the user provided or colors sampled.
 function evaluateLook(list,{photo=false,preferred='any',penalty=0,weights=null}={}) {
-  if(photo&&weights?.length===list.length&&weights.some(w=>w>0))return evaluateWeightedPhotoLook(list,weights);
+  if(photo&&weights?.length===list.length&&weights.some(w=>w>0)){
+    const main=mainPalette(list,weights);
+    if(main.list.length)return evaluateWeightedPhotoLook(main.list,main.weights);
+  }
   const colors=list.map(i=>i.color), chrom=colors.filter(c=>family(c)!=='neutral');
   const neutral=colors.length-chrom.length;
   const pairs=[];
@@ -8,21 +42,23 @@ function evaluateLook(list,{photo=false,preferred='any',penalty=0,weights=null}=
     const [ha,sa]=hsv(chrom[a]),[hb,sb]=hsv(chrom[b]),gap=distance(ha,hb);
     const strength=Math.min(1,Math.min(sa,sb)/.45);
     const value=gap<=35?1:gap>=150?.85:gap>55&&gap<120?-.7:.15;
-    pairs.push({gap,value:value*strength});
+    pairs.push({gap,value:value*strength,tension:colorTension(chrom[a],chrom[b],gap)});
   }
   const avg=pairs.length?pairs.reduce((n,p)=>n+p.value,0)/pairs.length:0;
-  const bright=chrom.filter(c=>{const [,s,v]=hsv(c);return s>.65&&v>.7}).length;
+  const bright=vividGroups(chrom);
+  const tension=pairs.reduce((max,p)=>Math.max(max,p.tension),0);
   const light=colors.map(c=>{const [r,g,b]=rgb(c);return (.2126*r+.7152*g+.0722*b)/255});
   const contrast=light.length>1?Math.max(...light)-Math.min(...light):0;
-  let points=72+Math.min(7,neutral*3)+13*avg+(contrast>.28?3:0)-Math.min(18,Math.max(0,bright-2)*8);
+  let points=72+Math.min(7,neutral*3)+13*avg+(contrast>.28?3:0)-18*tension-Math.min(26,Math.max(0,bright-2)*14);
   const positives=[], concerns=[], details=[];
   if(neutral)positives.push('Neutral tones provide a quiet base for the palette.');
   if(pairs.some(p=>p.gap<=35))positives.push('Nearby hues create a connected palette.');
   if(pairs.some(p=>p.gap>=150))positives.push('Opposite hues add deliberate contrast.');
   if(contrast>.28)positives.push('Light and dark tones give the outfit definition.');
   if(!positives.length)positives.push('The palette stays focused on a small range of tones.');
-  if(bright>2)concerns.push('Several bright colors may compete for attention.');
-  if(pairs.some(p=>p.value<-.45))concerns.push('Some separated hues may compete.');
+  const warning=mainConcern(tension,bright);
+  if(warning)concerns.push(warning);
+  if(!warning&&pairs.some(p=>p.value<-.45))concerns.push('The main colors may compete.');
   details.push({label:'Color harmony',text:concerns[0]||positives[0]});
   details.push({label:'Light and dark',text:contrast>.28?'There is clear light-to-dark contrast.':colors.length>1?'The tones have similar brightness. Texture can add definition.':'One tone was sampled, so contrast cannot be assessed.'});
   let styleConcern='';
@@ -30,7 +66,9 @@ function evaluateLook(list,{photo=false,preferred='any',penalty=0,weights=null}=
     const levels=list.map(i=>forms.indexOf(i.formality)).filter(n=>n>=0);
     const spread=levels.length?Math.max(...levels)-Math.min(...levels):0;
     const patterned=list.filter(i=>i.pattern&&i.pattern!=='solid').length;
-    points-=spread*8+Math.max(0,patterned-1)*8;
+    // Avoid counting a single loud print as three independent failures.
+    const stylePenalty=(spread===2?26:spread*8)+Math.min(40,Math.max(0,patterned-1)*16);
+    points-=Math.min(stylePenalty,Math.max(0,points)*.60);
     if(levels.length&&spread===0){points+=5;positives.push('The pieces share a formality level.')}
     if(preferred!=='any'&&levels.length&&levels.every(n=>n===forms.indexOf(preferred)))points+=4;
     if(spread>0){
@@ -43,19 +81,23 @@ function evaluateLook(list,{photo=false,preferred='any',penalty=0,weights=null}=
     details.push({label:'Style and formality',text:styleConcern||'The tagged patterns and formality are consistent.'});
   }else details.push({label:'Style and formality',text:'Photo colors alone cannot establish fit, fabric or formality.'});
   points-=Math.min(40,Math.max(0,penalty));
-  const first=positives[0],second=concerns[0]||styleConcern||details[1].text;
+  const first=concerns[0]||styleConcern||positives[0];
+  const second=concerns[0]&&styleConcern?styleConcern:first===positives[0]?details[1].text:positives[0];
   const change=concerns.length?'Try a neutral piece or repeat one of the main colors.':
     styleConcern?(styleConcern.includes('formality')?'Try matching the most formal and most casual pieces more closely.':'Try keeping one patterned piece and using solids around it.'):
     contrast<.12&&colors.length>1?'Try a lighter or darker layer for definition.':'Try repeating one color in a small accessory.';
   return {points:Math.max(0,Math.min(100,Math.round(points))),first,second,change,details,
-    why:[first,concerns[0]||styleConcern].filter(Boolean).join(' ')};
+    why:first};
 }
 
 // Preview practical color changes with the same scoring rules used for the look.
 // These are hypothetical pieces, so their availability and fit are not assumed.
 function suggestColorChanges(list,{photo=false,preferred='any',penalty=0,weights=null}={}) {
   if(!list.length)return [];
-  if(photo)return suggestPhotoColors(list,weights);
+  if(photo){
+    const main=mainPalette(list,weights);
+    return main.list.length?suggestPhotoColors(main.list,main.weights):[];
+  }
   const shades=[
     ['off-white','#f2eee3'],['cream','#f4e8cc'],['light gray','#c8c9c7'],
     ['charcoal','#343434'],['navy blue','#243a5e'],['dark green','#254735'],
@@ -70,6 +112,7 @@ function suggestColorChanges(list,{photo=false,preferred='any',penalty=0,weights
   };
   const base=evaluateLook(list,{photo,preferred,penalty}).points, options=[];
   const present=new Set(list.map(i=>i.category));
+  if(list.some(isPreviewDress))present.add('bottom');
   const targets=photo?[{category:'top',index:-1}]:[
     ...['top','bottom','shoes'].filter(c=>!present.has(c)).map(category=>({category,index:-1})),
     ...list.map((item,index)=>({category:item.category,index})).filter((t,n,all)=>types[t.category]&&all.findIndex(v=>v.category===t.category)===n)
@@ -138,15 +181,10 @@ function suggestPhotoColors(list,weights=null) {
     if(family(colors[a])==='neutral'||family(colors[b])==='neutral')continue;
     const [ha,sa]=hsv(colors[a]),[hb,sb]=hsv(colors[b]);
     const gap=distance(ha,hb);
-    if(weights&&Math.min(weights[a]||0,weights[b]||0)<.025)continue;
-    if(gap>55&&gap<120&&Math.min(sa,sb)>.3){conflict.add(a);conflict.add(b)}
+
+    if(colorTension(colors[a],colors[b],gap)>.55||(gap>55&&gap<120&&Math.min(sa,sb)>.3)){conflict.add(a);conflict.add(b)}
   }
-  const brightHues=[];
-  colors.forEach((c,i)=>{
-    if(!bright(c)||(weights&&weights[i]<.04))return;
-    const hue=hsv(c)[0];if(!brightHues.some(h=>distance(h,hue)<=35))brightHues.push(hue);
-  });
-  const tooBright=brightHues.length>2;
+  const tooBright=vividGroups(colors)>2;
   if(tooBright)colors.forEach((c,i)=>{if(bright(c))conflict.add(i)});
   function harmony(a,b){
     if(family(a)==='neutral'||family(b)==='neutral')return .25;
@@ -193,15 +231,17 @@ function suggestPhotoColors(list,weights=null) {
 function evaluateWeightedPhotoLook(list,weights) {
   const colors=list.map(i=>i.color),sum=weights.reduce((a,b)=>a+b,0)||1,w=weights.map(v=>v/sum);
   const light=c=>{const [r,g,b]=rgb(c);return (.2126*r+.7152*g+.0722*b)/255};
-  let harmony=0,conflict=0,neutral=0,bright=0,brightCount=0,near=0,opposite=0;
+  let harmony=0,conflict=0,neutral=0,bright=0,near=0,opposite=0,tension=0;
+  const brightCount=vividGroups(colors);
   colors.forEach((c,i)=>{
     const [,s,v]=hsv(c);
     if(family(c)==='neutral')neutral+=w[i];
-    if(family(c)!=='neutral'&&s>.65&&v>.7){bright+=w[i];if(w[i]>=.04)brightCount++}
+    if(family(c)!=='neutral'&&s>.65&&v>.7){bright+=w[i]}
   });
   for(let a=0;a<colors.length;a++)for(let b=a+1;b<colors.length;b++){
     if(family(colors[a])==='neutral'||family(colors[b])==='neutral')continue;
     const [ha,sa]=hsv(colors[a]),[hb,sb]=hsv(colors[b]),gap=distance(ha,hb);
+    tension=Math.max(tension,colorTension(colors[a],colors[b],gap)*Math.min(1,Math.min(w[a],w[b])/.25));
     const mass=2*w[a]*w[b]*Math.min(1,Math.min(sa,sb)/.45);
     if(gap<=35){harmony+=mass;near+=mass}
     else if(gap>=150){harmony+=mass*.85;opposite+=mass}
@@ -211,12 +251,13 @@ function evaluateWeightedPhotoLook(list,weights) {
   const sorted=colors.map((c,i)=>({v:light(c),w:w[i]})).sort((a,b)=>a.v-b.v);
   function percentile(q){let n=0;for(const c of sorted){n+=c.w;if(n>=q)return c.v}return sorted.at(-1)?.v||0}
   const contrast=percentile(.95)-percentile(.05);
-  const points=Math.max(0,Math.min(100,Math.round(72+18*harmony+5*neutral+4*Math.min(1,contrast/.4)-(brightCount>2?12*Math.max(0,bright-.55):0)-14*conflict)));
-  const first=near>.05?'Nearby hues connect the main colors.':opposite>.05?'Opposite hues create deliberate contrast.':
-    neutral>.5?'Neutral tones anchor most of the palette.':'The main colors form a focused palette.';
-  const second=conflict>.06?'Some prominent hues may compete.':bright>.65?'Bright colors dominate the selected area.':
+  const points=Math.max(0,Math.min(100,Math.round(72+18*harmony+5*neutral+4*Math.min(1,contrast/.4)-Math.min(26,Math.max(0,brightCount-2)*14)-18*tension-14*conflict)));
+  const warning=mainConcern(tension,brightCount);
+  const first=warning||(near>.05?'Nearby hues connect the main colors.':opposite>.05?'Opposite hues create deliberate contrast.':
+    neutral>.5?'Neutral tones anchor most of the palette.':'The main colors form a focused palette.');
+  const second=warning?'A quieter shade can give the main color more room.':conflict>.06?'Some prominent hues may compete.':bright>.65?'Bright colors dominate the selected area.':
     contrast>.3?'The main tones have clear light-to-dark contrast.':'The main tones have a fairly similar brightness.';
-  const change=conflict>.06?'Simplify one competing hue or repeat a main color.':
+  const change=warning||conflict>.06?'Simplify one competing hue or repeat a main color.':
     contrast<.12?'Try a lighter or darker accent for definition.':'Repeat a main tone in a small accessory.';
   const details=[
     {label:'Color harmony',text:conflict>.06?'Prominent hues may compete.':first},
@@ -229,7 +270,9 @@ function evaluateWeightedPhotoLook(list,weights) {
 
 // Compare suggested shades with saved pieces, checking the complete look
 // before recommending an actual substitution.
-function personalIdeas(ideas,list,photo){
+function personalIdeas(ideas,list,photo,weights=null){
+ if(photo)list=mainPalette(list,weights).list;
+ if(!list.length)return [];
  const used=new Set(list.map(i=>i.id)),base=photo?0:score(list).points;
  return ideas.map(idea=>{
   const category=idea.category||(idea.source===-1?'accessory':'top');
