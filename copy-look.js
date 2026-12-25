@@ -40,7 +40,7 @@ function mountCopyLook(body){
     base.getContext('2d').drawImage(original,x,y,w,h,0,0,base.width,base.height);
     upper.value=lower.value=jacket.value='#777777';paint();
     if(!window.Worker||!window.createImageBitmap){manual('Automatic detection is unavailable.');return}
-    status.textContent='Loading the on-device clothing detector…';
+    status.textContent='Preparing the photo check…';
     try{
       worker=new Worker('./vision-worker.js?v=37');
       timeout=setTimeout(()=>{if(id===generation)manual('Detection timed out.')},60000);
@@ -115,8 +115,9 @@ function mountCopyLook(body){
     }
     results.innerHTML='<h3>Color match options</h3><p class="muted">Closest available colors. Preview does not show real fit.</p>'+options.map((o,n)=>{
       const list=selected?[...o.list,selected]:o.list;
-      return '<article class="autoLook"><h4>Option '+(n+1)+'</h4>'+mannequinMarkup(list)+'<p>'+list.map((i,j)=>esc(i.name)+' · '+esc(describePhotoColor(i.color))+(j<targets.length?' ('+(photoLabDistance(colorLab(...rgb(i.color)),colorLab(...rgb(targets[j][1])))<8?'very close to ':'similar to ')+esc(describePhotoColor(targets[j][1]))+' '+(targets[j][0]==='outerwear'?'jacket':targets[j][0])+')':' (your choice)')).join('<br>')+'</p><div class="actions">'+lookButton(list)+'</div></article>';
+      return '<article class="autoLook">'+compactLook(score(list),'<p>'+list.map((i,j)=>esc(i.name)+' · '+esc(describePhotoColor(i.color))+(j<targets.length?' ('+(photoLabDistance(colorLab(...rgb(i.color)),colorLab(...rgb(targets[j][1])))<8?'very close to ':'similar to ')+esc(describePhotoColor(targets[j][1]))+' '+(targets[j][0]==='outerwear'?'jacket':targets[j][0])+')':' (your choice)')).join('<br>')+'</p>')+'</article>';
     }).join('');
+    results.querySelectorAll('.autoLook').forEach((el,n)=>wireShare(el,score(selected?[...options[n].list,selected]:options[n].list)));
     wireLookButtons(results);
   };
   const observer=new MutationObserver(()=>{if(!body.isConnected){alive=false;++generation;stop();observer.disconnect()}});

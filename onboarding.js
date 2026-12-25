@@ -6,9 +6,9 @@ const PRIVACY='Your photos and closet stay in this browser on this device and ar
 function ownItems(){return items.filter(i=>!/^Sample (top|bottom|shoes|outerwear|accessory)$/.test(i.name))}
 function guideCard(){
 let own=ownItems(),n=own.length;
-if(flag('guide-done')||n>=10)return '';
+if(!n||flag('guide-done')||n>=10)return '';
 let need=(own.some(isPreviewDress)?['shoes']:['top','bottom','shoes']).filter(c=>!own.some(i=>i.category===c));
-return '<section class="panel notecard" id="guide"><h2>Set up your closet</h2><p>'+(need.length?'Pair shoes with a one-piece or with separates. You still need '+need.join(', ')+'.':'You can build a complete look now. About 10 pieces gives better suggestions.')+'</p><progress max="10" value="'+n+'" aria-label="Pieces added"></progress><p class="muted">'+n+' of 10 pieces added</p><p class="muted">Use daylight or a bright room, lay the piece flat on a plain background and leave a little background around it.</p><p class="muted">'+PRIVACY+'</p><div class="actions"><button id="guideAdd">Add a piece</button><button class="secondary" id="guideSkip">Skip</button></div></section>';
+return '<section class="panel notecard" id="guide"><h2>Set up your closet</h2><p>'+(need.length?'For a complete look, add '+need.join(', ')+'.':'You can build a complete look now. About 10 pieces gives better suggestions.')+'</p><progress max="10" value="'+n+'" aria-label="Pieces added"></progress><p class="muted">'+n+' of 10 pieces added</p><p class="muted">Try daylight and a plain background.</p><p class="muted">'+PRIVACY+'</p><div class="actions"><button id="guideAdd">Add a piece</button><button class="secondary" id="guideSkip">Skip</button></div></section>';
 }
 function backupCard(){
 if(ownItems().length-flag('backed-up')<5)return '';
@@ -18,7 +18,7 @@ function showNotes(){
 $('#guide')?.remove();$('#backupNote')?.remove();
 let anchor=main.querySelector('.checkchoices')||main.querySelector('#search')?.previousElementSibling;
 if(!anchor)return;
-if(anchor.matches('.checkchoices'))main.insertAdjacentHTML('beforeend',backupCard()||guideCard());else anchor.insertAdjacentHTML('beforebegin',backupCard()||guideCard());
+main.insertAdjacentHTML('beforeend',backupCard()||guideCard());
 if($('#guide')){$('#guideAdd').onclick=()=>startAdd();$('#guideSkip').onclick=()=>{setFlag('guide-done',1);$('#guide').remove()}}
 if($('#backupNote')){$('#backupGo').onclick=()=>{go('settings');$('#export').scrollIntoView({block:'center'})};$('#backupLater').onclick=()=>{setFlag('backed-up',ownItems().length);showNotes()}}
 }

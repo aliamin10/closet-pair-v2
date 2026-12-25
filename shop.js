@@ -2,8 +2,9 @@
 // Shop check: tap an item seen in a store and rank the closet pieces that go with it. Nothing is saved.
 function openShop(){
   const choices=main.querySelector('.checkchoices');
+  choices.querySelectorAll('button').forEach(b=>{const active=b.id==='shopOpen';b.classList.toggle('secondary',!active);b.setAttribute('aria-pressed',active)});
   let next=choices.nextElementSibling;while(next){const n=next.nextElementSibling;next.remove();next=n}
-  choices.insertAdjacentHTML('afterend','<section class="panel" id="shopPanel"><h2>Shop check</h2><p class="muted">Photograph an item in a store, then tap it. The photo stays on this device and is not saved.</p><label for="shopPhoto">Take or choose a photo</label><input id="shopPhoto" type="file" accept="image/*"><canvas id="shopCanvas" hidden></canvas><div id="shopForm" hidden><p id="shopHint" aria-live="polite">Tap the item to pick its color.</p><label for="shopColor">Color (change it if it looks wrong)</label><input type="color" id="shopColor" value="#777777"> <span id="shopColorName"></span><label for="shopCat">What is it?</label><select id="shopCat">'+typeOptions('Top')+'</select><label for="shopPattern">Pattern</label><select id="shopPattern">'+opts(patterns,'solid')+'</select><label for="shopFormality">Formality</label><select id="shopFormality">'+opts(forms,'casual')+'</select><p><button type="button" id="shopFind" disabled>Show what goes with it</button></p></div><div id="shopResult" role="status"></div></section>');
+  choices.insertAdjacentHTML('afterend','<section class="panel" id="shopPanel"><h2>Shop check</h2><p class="muted">Choose a photo, then tap the item to match its color.</p><label for="shopPhoto">Take or choose a photo</label><input id="shopPhoto" type="file" accept="image/*"><canvas id="shopCanvas" hidden></canvas><div id="shopForm" hidden><p id="shopHint" aria-live="polite">Tap the item to pick its color.</p><label for="shopColor">Color (change it if it looks wrong)</label><input type="color" id="shopColor" value="#777777"> <span id="shopColorName"></span><label for="shopCat">What is it?</label><select id="shopCat">'+typeOptions('Top')+'</select><label for="shopPattern">Pattern</label><select id="shopPattern">'+opts(patterns,'solid')+'</select><label for="shopFormality">Formality</label><select id="shopFormality">'+opts(forms,'casual')+'</select><p><button type="button" id="shopFind" disabled>Show what goes with it</button></p></div><div id="shopResult" role="status"></div></section>');
   const canvas=$('#shopCanvas'),base=document.createElement('canvas'),color=$('#shopColor');let load=0,spot=null;
   function paint(){const x=canvas.getContext('2d');x.drawImage(base,0,0);if(spot){x.beginPath();x.arc(spot.x,spot.y,12,0,7);x.lineWidth=5;x.strokeStyle='#111';x.stroke();x.lineWidth=2;x.strokeStyle='#fff';x.stroke()}}
   function picked(){$('#shopColorName').textContent=colorName(color.value);$('#shopFind').disabled=false;refresh()}
@@ -30,7 +31,7 @@ const baseShopCheck=checkPage;
 checkPage=function(){
   baseShopCheck();
   const choices=main.querySelector('.checkchoices');if(!choices)return;
-  choices.insertAdjacentHTML('beforeend','<button type="button" class="secondary" id="shopOpen">Shop check</button>');
+  choices.insertAdjacentHTML('beforeend','<button type="button" class="secondary" id="shopOpen">'+glyph('shop')+'Shop check</button>');
   $('#shopOpen').onclick=openShop;
   // The other two choices redraw the page, so the shop panel closes cleanly.
   choices.querySelectorAll('button:not(#shopOpen)').forEach(b=>b.addEventListener('click',()=>{if($('#shopPanel'))render()}));
