@@ -10,3 +10,16 @@ Model card: https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Sel
 SHA-256: c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0
 
 See LICENSE-APACHE-2.0.txt. The SDK and model are bundled unchanged.
+
+Private v52 test build only
+ONNX Runtime Web 1.22.0 • Microsoft Corporation, MIT
+https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.22.0.tgz
+Unmodified runtime files in refine-1/. See refine-1/ORT-LICENSE.txt.
+
+U²-NetP • Qin et al., U²-Net: Going Deeper with Nested U-Structure for Salient Object Detection
+Upstream project https://github.com/xuebinqin/U-2-Net
+Upstream repository license Apache-2.0, see LICENSE-APACHE-2.0.txt.
+Unmodified ONNX file used in this private test
+https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx
+SHA-256 309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8
+Review model-specific redistribution terms before any public release.
