@@ -61,7 +61,7 @@ function evaluateLook(list,{photo=false,preferred='any',penalty=0,weights=null}=
   if(!warning&&pairs.some(p=>p.value<-.45))concerns.push('The main colors may compete.');
   details.push({label:'Color harmony',text:concerns[0]||positives[0]});
   details.push({label:'Light and dark',text:contrast>.28?'There is clear light-to-dark contrast.':colors.length>1?'The tones have similar brightness. Texture can add definition.':'One tone was sampled, so contrast cannot be assessed.'});
-  let styleConcern='';
+  let styleConcern='',styleChange='';
   if(!photo){
     const levels=list.filter(i=>i.formalityKnown!==false).map(i=>forms.indexOf(i.formality)).filter(n=>n>=0);
     const spread=levels.length?Math.max(...levels)-Math.min(...levels):0;
@@ -75,16 +75,37 @@ function evaluateLook(list,{photo=false,preferred='any',penalty=0,weights=null}=
       const counts=new Map();for(const level of levels)counts.set(level,(counts.get(level)||0)+1);
       const target=[...counts].sort((a,b)=>b[1]-a[1]||b[0]-a[0])[0][0];
       const outlier=list.find(i=>i.formalityKnown!==false&&forms.indexOf(i.formality)>=0&&forms.indexOf(i.formality)!==target);
-      styleConcern=outlier?.category&&levels.length>2?'The '+outlier.category+(outlier.category==='shoes'?' are':' is')+' more '+(forms.indexOf(outlier.formality)>target?'formal':'casual')+' than the rest.':'The pieces have different formality levels.';
+      styleConcern='The pieces have different formality levels.';
+      styleChange='Try a layer that bridges the dressiest and most casual pieces.';
+      if(outlier?.category&&levels.length>2&&counts.get(target)===levels.length-1){
+        const specific=outlier.garmentType&&typeof pieceType==='function';
+        const kind=specific?pieceType(outlier).toLowerCase():outlier.category;
+        const plural=['shoes','jeans','trousers','shorts','leggings','joggers','culottes','sneakers','boots','heels','flats','sandals','loafers','sunglasses','earrings','tights','gloves'].includes(kind);
+        const shade=colorName(outlier.color);
+        styleConcern='The '+(specific?shade+' ':'')+kind+(plural?' are':' is')+' more '+(forms.indexOf(outlier.formality)>target?'formal':'casual')+' than the rest.';
+        const examples={
+          top:['a T-shirt','a button-down shirt','a dress shirt'],
+          bottom:['jeans','chinos','tailored trousers'],
+          outerwear:['a casual jacket','a relaxed blazer','a tailored coat'],
+          shoes:['sneakers','loafers','dress shoes'],
+          accessory:['a canvas bag','a leather belt','a structured bag']
+        };
+        const onePiece=typeof isPreviewDress==='function'&&isPreviewDress(outlier);
+        const replacement=onePiece?['a day dress','a shirt dress','an evening dress'][target]:examples[outlier.category]?.[target];
+        if(replacement)styleChange='Try '+replacement+' in '+shade+' to match the rest of the look.';
+      }
     }
-    if(patterned>1)styleConcern=styleConcern||'Multiple patterns may compete.';
+    if(patterned>1&&!styleConcern){
+      styleConcern='Multiple patterns may compete.';
+      styleChange='Try keeping one patterned piece and using solids around it.';
+    }
     details.push({label:'Style and formality',text:styleConcern||(list.some(i=>i.formalityKnown===false||i.patternKnown===false)?'Unconfirmed pattern and formality details were skipped.':'The tagged patterns and formality are consistent.')});
   }else details.push({label:'Style and formality',text:'Photo colors alone cannot establish fit, fabric or formality.'});
   points-=Math.min(40,Math.max(0,penalty));
   const first=concerns[0]||styleConcern||positives[0];
   const second=concerns[0]&&styleConcern?styleConcern:first===positives[0]?details[1].text:positives[0];
   const change=concerns.length?'Try a neutral piece or repeat one of the main colors.':
-    styleConcern?(styleConcern.includes('formality')?'Try matching the most formal and most casual pieces more closely.':'Try keeping one patterned piece and using solids around it.'):
+    styleChange?styleChange:
     contrast<.12&&colors.length>1?'Try a lighter or darker layer for definition.':'Try repeating one color in a small accessory.';
   return {points:Math.max(0,Math.min(100,Math.round(points))),first,second,change,details,
     why:first};

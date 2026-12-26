@@ -474,3 +474,31 @@ body:has(.refine-dialog[open]){overflow:hidden}
 main .match-actions.active #completeMatch:not([hidden]) ~ #tryMatch:not([hidden]),main .match-actions.active #completeMatch{padding-inline:5px;font-size:14px}
 .app-release{font-weight:500;font-size:13px;color:var(--muted);margin-left:auto;padding:0 10px}
 #aiPicker:not([hidden]) ~ .device-pick,#aiPicker:not([hidden]) ~ .device-pick + p{display:none}
+
+/* Detected garment colors */
+.garment-read:not(:empty){margin:10px 0 14px;padding:12px 14px;border-radius:16px;background:var(--paper);border:1px solid var(--line)}
+.device-row>.garment-read{grid-column:1/-1;margin:0}
+.garment-read .read-heading{font-weight:650;font-size:14px;margin:0 0 5px}
+.garment-read .palette-bar{height:10px;border-radius:7px;overflow:hidden;display:flex;margin:10px 0 5px;background:var(--soft)}
+.garment-read .swatch-choice{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;margin:0;padding:7px 5px;background:transparent;border:0;border-radius:8px;font-size:14px;text-transform:capitalize;text-align:left;color:var(--ink)}
+.garment-read .swatch-choice i{height:21px;width:21px;flex-shrink:0;border-radius:50%;border:1px solid var(--line)}
+.garment-read .swatch-choice[aria-pressed=true] i{outline:2px solid var(--ink);outline-offset:2px}
+.garment-read .swatch-choice[aria-pressed=true]::after{content:"✓";font-size:16px}
+.garment-read .swatch-choice strong{margin-left:auto;font-variant-numeric:tabular-nums}
+.garment-read small{display:block;font-size:13px;line-height:1.42;color:var(--muted);margin-top:6px}
+#garmentStatus:empty,#readAgain[hidden],.garment-read:empty{display:none}
+#readAgain{width:100%;min-height:44px}
+
+.device-row>.garment-tags{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px 10px;align-items:end}
+.garment-tags label{display:flex;flex-direction:column;gap:4px;min-width:0}
+.garment-tags select,#pattern,#formality{width:100%;text-transform:capitalize;padding-inline:8px}
+.garment-tags small,#garmentStatus{color:var(--muted);font-size:13px;line-height:1.42}
+@media(max-width:355px){.device-row>.garment-tags{grid-template-columns:minmax(0,1fr)}}
+
+/* A short cue for the order of recommendations, separate from the score. */
+.pick-note{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:550;line-height:1.45;padding:10px 0 12px;margin:0;color:var(--ink);overflow-wrap:anywhere}
+.pick-note .glyph{width:18px;height:18px;flex:none;color:var(--accent)}
+.pick-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pick-actions button{min-width:0;padding-inline:6px;min-height:44px}
+.preferences>.personalize-choice{min-height:44px;cursor:pointer}
+#notice:not(:empty) button{min-height:44px}

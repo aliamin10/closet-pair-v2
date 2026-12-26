@@ -12,7 +12,7 @@ function addRefinement(root,item,apply){
 async function reviewCutout(item,trigger,apply){
  const dialog=document.createElement('dialog');
  dialog.className='refine-dialog';dialog.setAttribute('aria-labelledby','refineTitle');
- dialog.innerHTML=`<div class="eyebrow">AI cutout · v53 preview</div><h2 id="refineTitle">Refine the edges</h2>
+ dialog.innerHTML=`<div class="eyebrow">AI cutout · v56 preview</div><h2 id="refineTitle">Refine the edges</h2>
  <p class="muted">Works on this device. First use loads about 16 MB. Your original photo and chosen color stay the same.</p>
  <div class="refine-pair"><figure><figcaption>Standard</figcaption><img alt="Standard cutout"></figure>
  <figure><figcaption>AI preview</figcaption><img alt="Refined cutout" hidden></figure></div>
@@ -74,7 +74,8 @@ async function reviewCutout(item,trigger,apply){
    const ctx=thumb.getContext('2d');ctx.imageSmoothingQuality='high';ctx.drawImage(source,0,0,320,320);
    const bytes=ctx.getImageData(0,0,320,320).data;
    if(!current())return;
-   worker=new Worker('./refine-worker.js?v=52');
+   GarmentAnalysis.releaseIdle();
+   worker=new Worker('./refine-worker.js?v=54');
    const problem=()=>failed(navigator.onLine?'The AI files could not load. Check your connection and retry.':'Connect once to finish downloading AI cutout.');
    const timeout=()=>failed('This took too long on your device.');
    timer=setTimeout(timeout,45000);

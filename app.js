@@ -1,7 +1,7 @@
 'use strict';
 const $=s=>document.querySelector(s), main=$('#main');
 const cats=['top','bottom','shoes','outerwear','accessory'], patterns=['solid','striped','patterned'], forms=['casual','smart casual','formal'];
-let db, items=[], dislikes={}, high=false, draft=null, editing=null, catFilter='', colorFilter='', searchTerm='', savedKeys=[], outfitTab='all', wearHistory=[], preferredForm='any';
+let db, items=[], dislikes={}, high=false, draft=null, editing=null, catFilter='', colorFilter='', searchTerm='', savedKeys=[], outfitTab='all', wearHistory=[], preferredForm='any', personalize=true;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>crypto.randomUUID();
 function note(message,undo){
@@ -25,10 +25,10 @@ function restoreState(state={}){
  revision=state.revision||0;
  items=state.items||[];dislikes=state.dislikes||{};high=!!state.high;
  savedKeys=state.savedKeys||[];wearHistory=state.wearHistory||[];
- preferredForm=state.preferredForm||'any';reduceMotion=!!state.reduceMotion;
+ preferredForm=state.preferredForm||'any';personalize=state.personalize!==false;reduceMotion=!!state.reduceMotion;
 }
 function save(setting=null,backup=null){
- const values={items,dislikes,high,savedKeys,wearHistory,preferredForm,reduceMotion};
+ const values={items,dislikes,high,savedKeys,wearHistory,preferredForm,personalize,reduceMotion};
  return new Promise((resolve,reject)=>{
   const tx=db.transaction('state','readwrite'),store=tx.objectStore('state');
   const get=store.get('wardrobe');
@@ -159,7 +159,7 @@ function pieceSlot(item){
 
 function startAdd(id){editing=id||null;draft=id?{...items.find(i=>i.id===id)}:{name:'',category:'top',pattern:'solid',formality:'casual',color:'#536b8a',photo:''};go('add')}
 let source=null, cropScale=1;
-function addPage(){if(!draft){editing=null;draft={name:'',category:'top',pattern:'solid',formality:'casual',color:'#536b8a',photo:''}}main.innerHTML=heading('Wardrobe studio',editing?'Edit item':'Add an item')+'<section class="panel"><label>Take or choose a photo</label><input id="file" type="file" accept="image/*"><p class="muted">On phones, choose the camera or photo library.</p><canvas id="crop" width="400" height="400" hidden></canvas><div id="cropControls" hidden><label for="zoom">Crop zoom · 1× fits the whole item</label><input id="zoom" type="range" min="1" max="3" step=".05" value="1"><label>Horizontal position</label><input id="posX" type="range" min="0" max="100" value="50"><label>Vertical position</label><input id="posY" type="range" min="0" max="100" value="50"><label><input id="cleanBg" type="checkbox"> Remove simple background</label><p class="muted">Best with a plain background. Check the result before saving.</p><button id="applyCrop">Apply crop & detect color</button></div><img id="preview" alt="Cropped clothing photo; tap to pick a color" style="width:100%;max-width:250px;border-radius:12px" '+(draft.photo?'src="'+draft.photo+'"':'hidden')+'><p class="muted" id="pickHint" '+(draft.photo?'':'hidden')+'>Tap the cropped photo to pick a color.</p><div id="refineItem"></div><label>Item name</label><input id="itemName" maxlength="60" value="'+esc(draft.name)+'"><label for="category">Category</label><select id="category">'+typeOptions(pieceType(draft))+'</select><label>Pattern</label><select id="pattern">'+opts(['Not set',...patterns],draft.patternKnown===false?'Not set':draft.pattern)+'</select><label>Formality</label><select id="formality">'+opts(['Not set',...forms],draft.formalityKnown===false?'Not set':draft.formality)+'</select><label for="color">Color · tap to correct</label><input id="color" type="color" value="'+draft.color+'"> <span id="colorLabel">'+colorName(draft.color)+'</span><p class="muted">Adjust the color if the background affected detection.</p><button id="saveItem">Save item</button></section>';
+function addPage(){if(!draft){editing=null;draft={name:'',category:'top',pattern:'solid',formality:'casual',color:'#536b8a',photo:''}}main.innerHTML=heading('Wardrobe studio',editing?'Edit item':'Add an item')+'<section class="panel"><label>Take or choose a photo</label><input id="file" type="file" accept="image/*"><p class="muted">Your photo stays on this device. Color and tag detection load about 25 MB on first use.</p><canvas id="crop" width="400" height="400" hidden></canvas><div id="cropControls" hidden><label for="zoom">Crop zoom · 1× fits the whole item</label><input id="zoom" type="range" min="1" max="3" step=".05" value="1"><label>Horizontal position</label><input id="posX" type="range" min="0" max="100" value="50"><label>Vertical position</label><input id="posY" type="range" min="0" max="100" value="50"><label><input id="cleanBg" type="checkbox"> Remove simple background</label><p class="muted">Best with a plain background. Check the result before saving.</p><button id="applyCrop">Apply crop & detect color</button></div><img id="preview" alt="Cropped clothing photo; tap to pick a color" style="width:100%;max-width:250px;border-radius:12px" '+(draft.photo?'src="'+draft.photo+'"':'hidden')+'><p class="muted" id="pickHint" '+(draft.photo?'':'hidden')+'>Tap the cropped photo to pick a color.</p><div id="refineItem"></div><p role="status" id="garmentStatus"></p><div class="garment-read" id="garmentRead"></div><button class="secondary" id="readAgain" hidden>Recheck photo</button><label>Item name</label><input id="itemName" maxlength="60" value="'+esc(draft.name)+'"><label for="category">Category</label><select id="category">'+typeOptions(pieceType(draft))+'</select><label>Pattern</label><select id="pattern">'+opts(['Not set',...patterns],draft.patternKnown===false?'Not set':draft.pattern)+'</select><label for="formality">Style and formality</label><select id="formality">'+opts(['Not set',...forms],draft.formalityKnown===false?'Not set':draft.formality)+'</select><label for="color">Color · tap to correct</label><input id="color" type="color" value="'+draft.color+'"> <span id="colorLabel">'+colorName(draft.color)+'</span><p class="muted">Adjust the color if the background affected detection.</p><button id="saveItem">Save item</button></section>';
 const category=$('#category');
  const refinement=$('#refineItem');
  function refreshRefine(){
@@ -175,9 +175,15 @@ const category=$('#category');
  refreshRefine();
 const review=()=>$('#saveItem').textContent='Save as '+category.selectedOptions[0].text;
 category.onchange=review;review();
+GarmentFields.build($('#pattern'),$('#formality'),draft);
+const reader=GarmentAnalysis.mountEditor(draft,review);
 source=null;$('#file').onchange=async e=>{let f=e.target.files[0];if(!f)return;let url=URL.createObjectURL(f),im=new Image();im.onload=()=>{URL.revokeObjectURL(url);if(location.hash!=='#add')return;source=im;refinement.replaceChildren();$('#crop').hidden=false;$('#cropControls').hidden=false;$('#zoom').value=1;$('#posX').value=$('#posY').value=50;drawCrop()};im.onerror=()=>{URL.revokeObjectURL(url);note('Could not open this photo. Try a JPEG or PNG.')};im.src=url};
 ['zoom','posX','posY'].forEach(id=>$('#'+id).oninput=drawCrop);
-$('#applyCrop').onclick=()=>{drawCrop();let c=$('#crop');delete draft.originalPhoto;delete draft.aiCutout;
+$('#applyCrop').onclick=()=>{drawCrop();let c=$('#crop');
+const analysisCanvas=document.createElement('canvas');
+analysisCanvas.width=c.width;analysisCanvas.height=c.height;
+analysisCanvas.getContext('2d').drawImage(c,0,0);
+delete draft.originalPhoto;delete draft.aiCutout;
 if($('#cleanBg').checked){draft.originalPhoto=c.toDataURL('image/png');if(!removeBackground(c))delete draft.originalPhoto;draft.photo=c.toDataURL('image/png')}else{draft.photo=c.toDataURL('image/jpeg',.92)}
 let detected;
 if($('#cleanBg').checked)detected=draft.originalPhoto?detect(c):null;
@@ -186,16 +192,18 @@ else{
  sample.getContext('2d').drawImage(c,0,0);removeBackground(sample);
  detected=detect(sample);
 }if(detected){draft.color=detected;$('#color').value=detected;$('#colorLabel').textContent=colorName(detected)}else{draft.color=$('#color').value;note('Could not isolate clothing. Current color kept. Tap to correct.')}
-refreshRefine();$('#preview').hidden=false;$('#pickHint').hidden=false;c.hidden=true;$('#cropControls').hidden=true;source=null};
-$('#preview').onclick=e=>{let picked=pickPhotoColor(e.currentTarget,e.clientX,e.clientY);if(!picked){note('That spot is transparent. Tap the garment.');return}draft.color=picked;$('#color').value=picked;$('#colorLabel').textContent=colorName(picked);note('Color selected')};
-$('#color').oninput=e=>$('#colorLabel').textContent=colorName(e.target.value);
-$('#saveItem').onclick=async()=>{if(source){note('Apply the crop first');return}if(!draft.photo){note('Choose and crop a photo first');return}let item={...draft,id:draft.id||uid(),name:$('#itemName').value.trim()||category.value,garmentType:category.value,category:typeCatalog.get(category.value).category,patternKnown:$('#pattern').value!=='Not set',formalityKnown:$('#formality').value!=='Not set',pattern:patterns.includes($('#pattern').value)?$('#pattern').value:'solid',formality:forms.includes($('#formality').value)?$('#formality').value:'casual',color:$('#color').value};if(editing&&item.name===draft.name&&draft.name.toLowerCase()===pieceType(draft).toLowerCase()&&item.garmentType!==pieceType(draft))item.name=item.garmentType;
+refreshRefine();$('#preview').hidden=false;$('#pickHint').hidden=false;c.hidden=true;$('#cropControls').hidden=true;source=null;reader.run(analysisCanvas)};
+$('#preview').onclick=e=>{let picked=pickPhotoColor(e.currentTarget,e.clientX,e.clientY);if(!picked){note('That spot is transparent. Tap the garment.');return}draft.color=picked;$('#color').value=picked;$('#colorLabel').textContent=colorName(picked);reader.render();note('Color selected')};
+$('#color').oninput=e=>{draft.color=e.target.value;$('#colorLabel').textContent=colorName(draft.color);reader.render()};
+$('#saveItem').onclick=async()=>{if(source){note('Apply the crop first');return}if(!draft.photo){note('Choose and crop a photo first');return}let item={...draft,id:draft.id||uid(),name:$('#itemName').value.trim()||category.value,garmentType:category.value,category:typeCatalog.get(category.value).category,patternKnown:$('#pattern').value!=='Not set',formalityKnown:$('#formality').value!=='Not set',pattern:patterns.includes($('#pattern').value)?$('#pattern').value:'solid',formality:forms.includes($('#formality').value)?$('#formality').value:'casual',color:$('#color').value};
+GarmentFields.store(item,$('#pattern').value,$('#formality').value);
+if(editing&&item.name===draft.name&&draft.name.toLowerCase()===pieceType(items.find(i=>i.id===editing)||draft).toLowerCase()&&item.garmentType!==pieceType(draft))item.name=item.garmentType;
 const previous=items;items=editing?items.map(i=>i.id===item.id?item:i):[...items,item];
 try{await save()}catch{items=previous;note('Could not save. Check device storage.');return}draft=null;editing=null;go('wardrobe');note('Item saved')}}
 function drawCrop(){
  if(!source)return;
  const canvas=$('#crop'),zoom=Number($('#zoom').value);
- const w=source.naturalWidth,h=source.naturalHeight,scale=Math.min(1,680/Math.max(w,h));
+ const w=source.naturalWidth,h=source.naturalHeight,scale=Math.min(1,850/Math.max(w,h));
  canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
  const x=(w-w/zoom)*$('#posX').value/100,y=(h-h/zoom)*$('#posY').value/100;
  canvas.getContext('2d').drawImage(source,x,y,w/zoom,h/zoom,0,0,canvas.width,canvas.height);
@@ -226,7 +234,7 @@ function pickPhotoColor(img,clientX,clientY){
 function wardrobe(){
 main.innerHTML='<div class="sectionhead">'+'<h1>Closet</h1>'+'<button onclick="startAdd()">+ Add</button></div><label for="search">Search your closet</label><input id="search" type="search" placeholder="Name, color or style" value="'+esc(searchTerm)+'"><div class="filters"><select id="catF" aria-label="Filter by category"><option value="">All categories</option>'+typeOptions(catFilter,true)+'</select><select id="colF" aria-label="Filter by color"><option value="">All colors</option>'+opts(['neutral','red','orange','yellow','green','teal','blue','purple','pink'],colorFilter)+'</select></div><div id="cards" class="grid"></div>';
 $('#search').oninput=e=>{searchTerm=e.target.value;cards()};$('#catF').value=catFilter;$('#colF').value=colorFilter;$('#catF').onchange=e=>{catFilter=e.target.value;cards()};$('#colF').onchange=e=>{colorFilter=e.target.value;cards()};cards()}
-function cards(){if(!items.length){$('#cards').innerHTML='<div class="empty-closet">'+glyph('pieces')+'<h2>Your closet is empty</h2><p>Add your first piece or try the samples.</p><button class="secondary" onclick="loadSamples()">Try sample clothes</button></div>';return}let list=items.filter(i=>(!searchTerm||[i.name,pieceType(i),i.category,i.patternKnown===false?'':i.pattern,i.formalityKnown===false?'':i.formality,colorName(i.color)].join(' ').toLowerCase().includes(searchTerm.trim().toLowerCase()))&&(!catFilter||'group-'+typeCatalog.get(pieceType(i)).group===catFilter||pieceType(i)===catFilter)&&(!colorFilter||family(i.color)===colorFilter));$('#cards').innerHTML=list.map(i=>'<article class="card"><img data-closet-piece="'+esc(i.id)+'" loading="lazy" alt="'+esc(i.name)+'" src="'+i.photo+'"><div class="info"><strong>'+esc(i.name)+'</strong><div class="muted"><span class="swatch" style="background:'+i.color+'"></span>'+colorName(i.color)+(i.name===pieceType(i)?'':' · '+esc(pieceType(i)))+'</div><div class="muted">'+[i.patternKnown===false?'':i.pattern,i.formalityKnown===false?'':i.formality].filter(Boolean).join(' · ')+'</div><div class="actions"><button class="secondary" onclick="startAdd(\''+i.id+'\')">Edit</button><button class="danger" onclick="removeItem(\''+i.id+'\')">Delete</button></div></div></article>').join('')||'<p>No matches. Try a different search or filter.</p>'}
+function cards(){if(!items.length){$('#cards').innerHTML='<div class="empty-closet">'+glyph('pieces')+'<h2>Your closet is empty</h2><p>Add your first piece or try the samples.</p><button class="secondary" onclick="loadSamples()">Try sample clothes</button></div>';return}let list=items.filter(i=>(!searchTerm||[i.name,pieceType(i),i.category,i.patternKnown===false?'':GarmentFields.textureOf(i),i.formalityKnown===false?'':GarmentFields.styleOf(i),colorName(i.color)].join(' ').toLowerCase().includes(searchTerm.trim().toLowerCase()))&&(!catFilter||'group-'+typeCatalog.get(pieceType(i)).group===catFilter||pieceType(i)===catFilter)&&(!colorFilter||family(i.color)===colorFilter));$('#cards').innerHTML=list.map(i=>'<article class="card"><img data-closet-piece="'+esc(i.id)+'" loading="lazy" alt="'+esc(i.name)+'" src="'+i.photo+'"><div class="info"><strong>'+esc(i.name)+'</strong><div class="muted"><span class="swatch" style="background:'+i.color+'"></span>'+colorName(i.color)+(i.name===pieceType(i)?'':' · '+esc(pieceType(i)))+'</div><div class="muted">'+[i.patternKnown===false?'':GarmentFields.textureOf(i),i.formalityKnown===false?'':GarmentFields.styleOf(i)].filter(Boolean).join(' · ')+'</div><div class="actions"><button class="secondary" onclick="startAdd(\''+i.id+'\')">Edit</button><button class="danger" onclick="removeItem(\''+i.id+'\')">Delete</button></div></div></article>').join('')||'<p>No matches. Try a different search or filter.</p>'}
 async function removeItem(id){
  const n=items.findIndex(i=>i.id===id);
  if(n<0)return;
@@ -321,12 +329,23 @@ try{
   message(same?'These pieces all fill the same role. Check the categories or add a different kind of piece.':'Try a top and bottom or a one-piece with shoes. Check the categories on your photos.');
   return;
  }
+ const recommend=createRecommendations();
  const exact=suggestions.length===1&&picks.length===suggestions[0].list.length&&!alternatives;
+ const temporary=suggestions.some(r=>r.list.some(i=>i.temporary));
  const hint=alternatives?'We used similar pieces as alternatives, one per look.':exact?'Here’s how your selected pieces work together.':'';
- result.innerHTML='<section class="autoResults"><h2>'+(exact?'Your match':'Suggested matches')+'</h2>'+(hint?'<p class="muted">'+hint+'</p>':'')+suggestions.map((r,n)=>'<article class="autoLook">'+compactLook(r)+'<button class="secondary" data-auto="'+n+'">Use this match</button></article>').join('')+'</section>';
+ const intro=temporary?[hint,'Save your photos to Closet, then run Auto-match again to save or rate a look.'].filter(Boolean).join(' '):hint||recommendationIntro();
+ const feedback=r=>r.list.some(i=>i.temporary)?'':'<div class="actions pick-actions"><button data-wear>Wear today</button><button class="secondary" data-dislike>Dislike</button></div>';
+ result.innerHTML='<section class="autoResults"><h2>'+(exact?'Your match':'Suggested matches')+'</h2>'+'<p class="muted">' +intro+'</p>'+suggestions.map((r,n)=>'<article class="autoLook">'+compactLook(r,feedback(r),null,recommend)+'<button class="secondary" data-auto="'+n+'">Use this match</button></article>').join('')+'</section>';
  dock.classList.remove('active');
  result.scrollIntoView({block:'start',behavior:motionReduced()?'auto':'smooth'});
- result.querySelectorAll('.autoLook').forEach((el,n)=>wireShare(el,suggestions[n]));
+ result.querySelectorAll('.autoLook').forEach((el,n)=>{
+  const r=suggestions[n];
+  wireShare(el,r);
+  const wearButton=el.querySelector('[data-wear]'),dislikeButton=el.querySelector('[data-dislike]');
+  const refresh=()=>{if(result.isConnected&&result.querySelector('.autoLook')&&!body.preparing)button.click()};
+  if(wearButton)wearButton.onclick=()=>wearLook(r,refresh);
+  if(dislikeButton)dislikeButton.onclick=()=>dislikeLook(r,refresh);
+ });
  wireLookButtons(result);
  result.querySelectorAll('[data-auto]').forEach(b=>b.onclick=()=>{
  const r=suggestions[Number(b.dataset.auto)],ids=new Set(r.list.map(i=>i.id));
@@ -393,6 +412,7 @@ const marks={
  copy:'M8 8h12v13H8z M4 16H3V3h12v1',
  shop:'M4 7h16l1 14H3z M8 10V7a4 4 0 0 1 8 0v3',
  
+ choice:'M6 3h12v18l-6-4-6 4z M9 9l2 2 4-4',
  share:'M12 15V3m-5 5 5-5 5 5M5 12v9h14v-9',
  tip:'M12 2v4m0 12v4M2 12h4m12 0h4M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2'
 };
@@ -409,10 +429,11 @@ function actionsFor(r,photo=false,outfitIndex=null){
   '<button data-outfit-save="'+outfitIndex+'" onclick="toggleSaved('+outfitIndex+')">'+(savedKeys.includes(r.key)?'Saved':'Save look')+'</button>';
  return '<div class="result-actions">'+save+'<button type="button" class="secondary" data-share>'+glyph('share')+'Share</button></div>';
 }
-function compactLook(r,extra='',n=null){
- return mannequinMarkup(r.list)+matchSummary(r,closetSwap(r.list,r))+actionsFor(r,false,n)+'<details class="more-details"><summary>More details</summary>'+extra+scoreDetails(r)+'</details>';
+function compactLook(r,extra='',n=null,recommend=createRecommendations()){
+ const why=r.pickReason?'<p class="pick-note">'+glyph('choice')+'<span>'+esc(r.pickReason)+'</span></p>':'';
+ return mannequinMarkup(r.list)+why+matchSummary(r,closetSwap(r.list,r,recommend))+actionsFor(r,false,n)+'<details class="more-details"><summary>More details</summary>'+extra+scoreDetails(r)+'</details>';
 }
-function closetSwap(list,result){
+function closetSwap(list,result,recommend=createRecommendations()){
  const used=new Set(list.map(i=>i.id));
  let best=null;
  for(const i of items){
@@ -422,8 +443,8 @@ function closetSwap(list,result){
   if(at<0)continue;
   const before=list[at];
   const next=list.slice();next[at]=i;
-  const candidate=score(next);
-  if(candidate.points<=result.points||best&&candidate.rank<=best.rank)continue;
+  const candidate=recommend(score(next));
+  if(dislikes[candidate.key]>0||candidate.points<=result.points||best&&candidate.rank<=best.rank)continue;
   best={...candidate,text:'Try '+i.name+' ('+colorName(i.color)+') from your closet instead of '+before.name+' for '+candidate.points+'/100.'};
  }
  return best?.text;
@@ -442,7 +463,7 @@ function showCheckResult(list,photo,photoReport=null){
  const include=source?'<label class="include-photo"><input type="checkbox" id="sharePhoto"> Include my photo on the card</label><details class="more-details card-preview"><summary>Preview share card</summary><img alt="Preview of the card you can share"></details>':'';
  $('#checkResult').innerHTML='<section class="matchresult">'+picture+matchSummary(r,tip)+actionsFor(r,photo)+include+
   '<details class="more-details"><summary>More details</summary>'+(explanation?'<p>'+esc(explanation)+'</p>':'')+renderOutfitInsights(photoReport)+scoreDetails(r)+suggestions+'<p class="muted">'+
-  (photo?'Lighting can change the colors in a photo.':list.some(i=>i.formalityKnown===false||i.patternKnown===false)?'Only confirmed details count. Set pattern and formality in Closet → Edit.':'This check uses color, pattern and formality.')+'</p></details></section>';
+  (photo?'Lighting can change the colors in a photo.':list.some(i=>i.formalityKnown===false||i.patternKnown===false)?'Unset details are skipped. Check pattern and style in Closet → Edit.':'This check uses color, pattern and formality.')+'</p></details></section>';
  const resultPanel=$('#checkResult .matchresult');
  if(source)resultPanel.querySelector('.result-photo').src=source.toDataURL('image/jpeg',.91);
  wireShare(resultPanel,r,source);
@@ -459,7 +480,11 @@ function showCheckResult(list,photo,photoReport=null){
    const row=Array.from(document.querySelectorAll('.device-row')).find(row=>row.dataset.piece===item.id);
    if(!item.temporary)try{await save()}catch{item.color=old;input.value=old;note('Could not save your correction.');return}
    if(!edits.isConnected)return;
-   if(row){row.querySelector('input').value=item.color;row.querySelector('span').textContent=colorName(item.color)}
+   if(row){
+    const field=row.querySelector('input[type=color]');
+    field.value=item.color;row.querySelector('span').textContent=colorName(item.color);
+    GarmentAnalysis.display(row.querySelector('.garment-read'),item,value=>{field.value=value;field.dispatchEvent(new Event('change'))});
+   }
    const box=Array.from(document.querySelectorAll('.matchitem input')).find(el=>el.value===item.id);
    if(box)box.closest('label').querySelector('.muted').textContent=pieceType(item)+' · '+colorName(item.color);
    $('#autoResults').replaceChildren();
@@ -485,7 +510,9 @@ return {list,key,...result,rank}
 // Keep only a small beam of the best candidates at each category.
 const SEARCH_BEAM=32;
 function compareLooks(a,b){return b.rank-a.rank||(a.key<b.key?-1:a.key>b.key?1:0)}
-function itemSignature(i){return [i.category,pieceType(i),i.color.toLowerCase(),i.pattern,i.formality,i.name].join(':')}
+function itemSignature(i){
+ return [i.category,pieceType(i),i.color.toLowerCase(),GarmentFields.textureOf(i),GarmentFields.styleOf(i),i.name].join(':');
+}
 function coreSignature(r){let core=r.list.filter(i=>!['outerwear','accessory'].includes(i.category));return (core.length?core:r.list).map(itemSignature).sort().join('|')}
 function retainLook(beam,r,limit,uniqueCore=false){
 let match=beam.findIndex(x=>x.key===r.key||(uniqueCore&&coreSignature(x)===coreSignature(r)));
@@ -497,6 +524,7 @@ beam.splice(lo,0,r);if(beam.length>limit)beam.pop()
 }
 // Yield between stages so Auto-match can paint and remain responsive.
 function* searchLooks(collection,{completeOnly=false,accessories=true,limit=SEARCH_BEAM,pinned=[],includePinned=false}={}){
+ const recommend=createRecommendations();
  const locked=new Map(),buckets=new Map(),result=[];
  for(const item of pinned){
   const slot=pieceSlot(item);
@@ -521,16 +549,16 @@ function* searchLooks(collection,{completeOnly=false,accessories=true,limit=SEAR
   if(!full.length)required.push(...optional.splice(0));
   if(required.length+optional.length<2)continue;
   const stages=[...required,...optional].map(get);
-  const matches=yield* buildCandidates(stages,required.length,limit);
+  const matches=yield* buildCandidates(stages,required.length,limit,recommend);
   for(const match of matches){
    if(match.list.length>=2&&(includePinned||match.list.length>pinned.length))retainLook(result,match,limit);
   }
  }
  return result;
 }
-function* buildCandidates(stages,required,limit){
+function* buildCandidates(stages,required,limit,recommend){
 let beam=[],work=0;
-for(let i of stages[0]){retainLook(beam,score([i]),limit);if(++work%128===0)yield}
+for(let i of stages[0]){retainLook(beam,recommend(score([i])),limit);if(++work%128===0)yield}
 yield;
 for(let n=1;n<stages.length;n++){
 // Retain the best optional variation of each base combination.
@@ -538,9 +566,9 @@ const optional=n>=required,next=[];
 for(const r of beam){
  let best=r;
  for(const i of stages[n]){
-  const candidate=score([...r.list,i]);
+  const candidate=recommend(score([...r.list,i]));
   if(!optional)retainLook(next,candidate,limit);
-  else if(compareLooks(candidate,best)<0)best=candidate;
+  else if(candidate.rank>best.rank)best=candidate;
   if(++work%128===0)yield;
  }
  if(optional)retainLook(next,best,limit,true);
@@ -599,29 +627,46 @@ if(list.some(i=>i.temporary))return '<p class="muted">This preview is temporary.
 let key=list.map(i=>i.id).sort().join('|');
 return '<button data-save-key="'+esc(key)+'">'+(savedKeys.includes(key)?'Saved':'Save look')+'</button>'
 }
+async function changeSaved(key){
+ const before=savedKeys;
+ savedKeys=before.includes(key)?before.filter(k=>k!==key):[...before,key];
+ try{await save()}catch{savedKeys=before;return false}
+ note(savedKeys.includes(key)?'Look saved':'Look removed');
+ return true;
+}
 function wireLookButtons(root){
-root.querySelectorAll('[data-save-key]').forEach(b=>b.onclick=async()=>{
-finishScoreAnimations();
-let key=b.dataset.saveKey;
-if(savedKeys.includes(key))savedKeys=savedKeys.filter(k=>k!==key);else savedKeys.push(key);
-await save();
-if(savedKeys.includes(key))playSaveFeedback(b);
-document.querySelectorAll('[data-save-key]').forEach(x=>{if(x.dataset.saveKey===key)x.textContent=savedKeys.includes(key)?'Saved':'Save look'});
-note(savedKeys.includes(key)?'Look saved':'Look removed')
-})
+ root.querySelectorAll('[data-save-key]').forEach(b=>b.onclick=async()=>{
+  finishScoreAnimations();
+  const key=b.dataset.saveKey;
+  b.disabled=true;
+  const ok=await changeSaved(key);
+  b.disabled=false;
+  if(!ok)return;
+  if(savedKeys.includes(key))playSaveFeedback(b);
+  document.querySelectorAll('[data-save-key]').forEach(x=>{if(x.dataset.saveKey===key)x.textContent=savedKeys.includes(key)?'Saved':'Save look'});
+ });
 }
 // Other views use the same bounded complete-look search.
 function combinations(collection){return runSearch(collection,{completeOnly:true,accessories:false})}
 let ranked=[];
 function outfits(){
+const recommend=createRecommendations();
 let saved=savedLooks();
 ranked=outfitTab==='saved'?saved:runSearch(items,{completeOnly:true,accessories:true}).slice(0,10);
-main.innerHTML='<h1>Outfits</h1>'+'<div class="tabs"><button class="'+(outfitTab==='all'?'':'secondary')+'" onclick="setOutfitTab(\'all\')">Top picks</button><button class="'+(outfitTab==='saved'?'':'secondary')+'" onclick="setOutfitTab(\'saved\')">Saved ('+saved.length+')</button></div><p class="muted">'+(outfitTab==='saved'?'Your bookmarked combinations.':'Ranked by match and your preferences. Feedback changes the order, not the score.')+'</p>'+
-(ranked.length?ranked.map((r,n)=>'<section class="panel outfit">'+compactLook(r,'<div class="actions"><button class="secondary" onclick="openSwap('+n+')">Swap a piece</button><button onclick="wear('+n+')">Wear today</button><button class="secondary" onclick="dislike('+n+')">Dislike</button></div>',n)+'</section>').join(''):'<section class="panel">'+(outfitTab==='saved'?'No saved looks yet. Tap Save look on a match to keep it here.':'Pair shoes with a one-piece or a top and bottom to see outfits.')+'</section>')+(outfitTab==='all'&&ranked.length?missingTip():'');
+main.innerHTML='<h1>Outfits</h1>'+'<div class="tabs"><button class="'+(outfitTab==='all'?'':'secondary')+'" onclick="setOutfitTab(\'all\')">Top picks</button><button class="'+(outfitTab==='saved'?'':'secondary')+'" onclick="setOutfitTab(\'saved\')">Saved ('+saved.length+')</button></div><p class="muted">'+(outfitTab==='saved'?'Your bookmarked combinations.':recommendationIntro())+'</p>'+
+(ranked.length?ranked.map((r,n)=>'<section class="panel outfit">'+compactLook(r,'<div class="actions"><button class="secondary" onclick="openSwap('+n+')">Swap a piece</button><button onclick="wear('+n+')">Wear today</button><button class="secondary" onclick="dislike('+n+')">Dislike</button></div>',n,recommend)+'</section>').join(''):'<section class="panel">'+(outfitTab==='saved'?'No saved looks yet. Tap Save look on a match to keep it here.':'Pair shoes with a one-piece or a top and bottom to see outfits.')+'</section>')+(outfitTab==='all'&&ranked.length?missingTip():'');
 main.querySelectorAll('.outfit').forEach((el,n)=>wireShare(el,ranked[n]));}
 
 function setOutfitTab(tab){outfitTab=tab;outfits()}
-async function toggleSaved(n){let key=ranked[n].key;savedKeys=savedKeys.includes(key)?savedKeys.filter(k=>k!==key):[...savedKeys,key];await save();outfits();if(savedKeys.includes(key)){let b=main.querySelector('[data-outfit-save="'+n+'"]');if(b)playSaveFeedback(b)}note(savedKeys.includes(key)?'Look saved':'Look removed')}
+async function toggleSaved(n){
+ const key=ranked[n].key;
+ if(!await changeSaved(key))return;
+ if(!main.querySelector('.outfit'))return;
+ outfits();
+ const index=ranked.findIndex(r=>r.key===key);
+ const b=main.querySelector('[data-outfit-save="'+index+'"]');
+ if(b&&savedKeys.includes(key))playSaveFeedback(b);
+}
 function missingTip(){
 let counts=Object.fromEntries(cats.map(c=>[c,items.filter(i=>i.category===c).length]));
 const dresses=items.filter(isPreviewDress).length;
@@ -631,24 +676,33 @@ let base=count();
 let best=['top','bottom','shoes','outerwear'].map(category=>({category,gain:count(category)-base})).sort((a,b)=>b.gain-a.gain)[0];
 return '<section class="hero"><div class="eyebrow">What’s missing</div><h2>Consider a neutral '+best.category+'</h2><p>It could add '+best.gain+' combinations using your current wardrobe. This estimate counts combinations, regardless of score.</p></section>'
 }
-async function dislike(n){
- const {key}=ranked[n];const previous=dislikes[key]||0;
- dislikes[key]=previous+1;await save();outfits();
+function refreshOutfits(){if(main.querySelector('.outfit'))outfits()}
+function dislike(n){return dislikeLook(ranked[n],refreshOutfits)}
+function wear(n){return wearLook(ranked[n],refreshOutfits)}
+async function dislikeLook(r,refresh){
+ const {key}=r,previous=dislikes[key]||0;
+ function restore(){if(previous)dislikes[key]=previous;else delete dislikes[key]}
+ dislikes[key]=previous+1;
+ try{await save()}catch{restore();return}
+ refresh();
  note('Shown less often',async()=>{
-  if(previous)dislikes[key]=previous;else delete dislikes[key];
-  await save();render();
+  restore();
+  await save();refresh();
  });
 }
-async function wear(n){
- const r=ranked[n],now=new Date();
- if(wearHistory.some(h=>h.key===r.key&&new Date(h.date).toDateString()===now.toDateString()))return;
+async function wearLook(r,refresh){
+ const now=new Date();
+ if(wearHistory.some(h=>h.key===r.key&&new Date(h.date).toDateString()===now.toDateString())){
+  note('Already recorded for today');return;
+ }
  const record={key:r.key,date:now.toISOString(),names:r.list.map(i=>i.name)};
- wearHistory.unshift(record);
- const oldest=wearHistory.length>100?wearHistory.pop():null;
- await save();
+ const before=wearHistory;
+ wearHistory=[record,...before].slice(0,100);
+ try{await save()}catch{wearHistory=before;return}
+ refresh();
  note('Added to wear history',async()=>{
-  wearHistory=wearHistory.filter(h=>h!==record);
-  if(oldest)wearHistory.push(oldest);await save();render();
+  wearHistory=before;
+  await save();refresh();
  });
 }
 function historyMarkup(){return wearHistory.length?wearHistory.map(h=>'<section class="panel historyrow"><div class="eyebrow">'+esc(new Date(h.date).toLocaleDateString())+'</div><p>'+esc(h.names.join(' · '))+'</p></section>').join(''):'<p class="muted">Tap Wear today on an outfit to start your journal.</p>'}
@@ -664,15 +718,22 @@ function selectAppearance(theme){
  try{localStorage.setItem('closet-pair-theme',theme)}
  catch{note('Appearance changed for this session only.')}
 }
-function settings(){main.innerHTML='<h1>Settings</h1>'+appearanceSettings()+'<section class="panel preferences"><label><input id="contrast"  type="checkbox" '+(high?'checked':'')+'> High contrast display</label><p class="muted">Color names are always shown alongside swatches.</p><label><input id="reduceMotion" type="checkbox" '+(reduceMotion?'checked':'')+'> Reduce motion</label><p class="muted">Your device’s reduced-motion setting is always respected.</p><h2>Style preferences</h2><label for="preferred">Preferred formality</label><select id="preferred">'+opts(['any',...forms],preferredForm)+'</select><h2>Wear history</h2>'+historyMarkup()+'<h2>Backup</h2><div class="actions"><button id="export">Export JSON</button><label class="button secondary">Import JSON<input id="import" type="file" accept=".json,application/json" hidden></label></div><p class="muted">Import replaces the current wardrobe after confirmation.</p><button class="secondary" onclick="loadSamples()">Add sample clothes</button></section>';main.querySelectorAll('[data-appearance]').forEach(b=>b.onclick=()=>selectAppearance(b.dataset.appearance));
-$('#reduceMotion').onchange=async e=>{reduceMotion=e.target.checked;document.body.classList.toggle('reduce-motion',reduceMotion);if(reduceMotion)finishScoreAnimations();await save('reduceMotion')};$('#preferred').onchange=async e=>{preferredForm=e.target.value;await save('preferredForm');note('Preference saved')};$('#contrast').onchange=async e=>{high=e.target.checked;await save('high');document.body.classList.toggle('contrast',high)};$('#export').onclick=()=>{let u=URL.createObjectURL(new Blob([JSON.stringify({version:1,items,dislikes,high,savedKeys,wearHistory,preferredForm,studioPrefs,plans,reduceMotion},null,2)],{type:'application/json'}));let a=document.createElement('a');a.href=u;a.download='closet-pair-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};$('#import').onchange=async e=>{try{let data=JSON.parse(await e.target.files[0].text());if(data.version!==1||!Array.isArray(data.items)||!data.items.every(i=>typeof i.id==='string'&&/^[a-zA-Z0-9-]+$/.test(i.id)&&typeof i.name==='string'&&cats.includes(i.category)&&patterns.includes(i.pattern)&&forms.includes(i.formality)&&/^#[0-9a-f]{6}$/i.test(i.color)&&typeof i.photo==='string'&&/^data:image\/(jpeg|png|webp);base64,[a-zA-Z0-9+/=]+$/.test(i.photo)))throw Error();if(!confirm('Replace your current wardrobe with this backup?'))return;const previous={revision,items,dislikes,high,savedKeys,wearHistory,preferredForm,reduceMotion};
+function settings(){main.innerHTML='<h1>Settings</h1>'+appearanceSettings()+'<section class="panel preferences"><label><input id="contrast"  type="checkbox" '+(high?'checked':'')+'> High contrast display</label><p class="muted">Color names are always shown alongside swatches.</p><label><input id="reduceMotion" type="checkbox" '+(reduceMotion?'checked':'')+'> Reduce motion</label><p class="muted">Your device’s reduced-motion setting is always respected.</p><h2>Style preferences</h2><label class="personalize-choice"><input type="checkbox" id="personalize" '+(personalize?'checked':'')+'> Personalize suggestions</label><p class="muted">Learn from saves, wears and dislikes on this device. Turning this off keeps your history. Preferred formality and direct dislikes still count.</p><label for="preferred">Preferred formality</label><select id="preferred">'+opts(['any',...forms],preferredForm)+'</select><h2>Wear history</h2>'+historyMarkup()+'<h2>Backup</h2><div class="actions"><button id="export">Export JSON</button><label class="button secondary">Import JSON<input id="import" type="file" accept=".json,application/json" hidden></label></div><p class="muted">Import replaces the current wardrobe after confirmation.</p><button class="secondary" onclick="loadSamples()">Add sample clothes</button></section>';main.querySelectorAll('[data-appearance]').forEach(b=>b.onclick=()=>selectAppearance(b.dataset.appearance));
+$('#personalize').onchange=async e=>{
+ const box=e.target,previous=personalize;
+ personalize=box.checked;box.disabled=true;
+ try{await save('personalize');note(personalize?'Personalized suggestions on':'Personalized suggestions off')}
+ catch{personalize=previous;box.checked=previous}
+ finally{box.disabled=false}
+};
+$('#reduceMotion').onchange=async e=>{reduceMotion=e.target.checked;document.body.classList.toggle('reduce-motion',reduceMotion);if(reduceMotion)finishScoreAnimations();await save('reduceMotion')};$('#preferred').onchange=async e=>{preferredForm=e.target.value;await save('preferredForm');note('Preference saved')};$('#contrast').onchange=async e=>{high=e.target.checked;await save('high');document.body.classList.toggle('contrast',high)};$('#export').onclick=()=>{let u=URL.createObjectURL(new Blob([JSON.stringify({version:1,items,dislikes,high,savedKeys,wearHistory,preferredForm,personalize,studioPrefs,plans,reduceMotion},null,2)],{type:'application/json'}));let a=document.createElement('a');a.href=u;a.download='closet-pair-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};$('#import').onchange=async e=>{try{let data=JSON.parse(await e.target.files[0].text());if(data.version!==1||!Array.isArray(data.items)||!data.items.every(i=>typeof i.id==='string'&&/^[a-zA-Z0-9-]+$/.test(i.id)&&typeof i.name==='string'&&cats.includes(i.category)&&patterns.includes(i.pattern)&&forms.includes(i.formality)&&/^#[0-9a-f]{6}$/i.test(i.color)&&typeof i.photo==='string'&&/^data:image\/(jpeg|png|webp);base64,[a-zA-Z0-9+/=]+$/.test(i.photo)))throw Error();if(!confirm('Replace your current wardrobe with this backup?'))return;const previous={revision,items,dislikes,high,savedKeys,wearHistory,preferredForm,personalize,reduceMotion};
  const prefs=data.studioPrefs&&styleOptions.includes(data.studioPrefs.style)&&goals.includes(data.studioPrefs.goal)?
   {style:data.studioPrefs.style,goal:data.studioPrefs.goal,ratings:data.studioPrefs.ratings||{}}:studioPrefs;
  const importedPlans=Array.isArray(data.plans)?data.plans.filter(h=>h&&h.key&&typeof h.key==='string'&&typeof h.occasion==='string'&&typeof h.form==='string'&&typeof h.date==='string'):[];
  restoreState({revision,items:data.items,dislikes:Object.fromEntries(Object.entries(data.dislikes||{}).filter(([k,v])=>typeof v==='number'&&v>0)),high:!!data.high,
  savedKeys:Array.isArray(data.savedKeys)?data.savedKeys.filter(k=>typeof k==='string'):[],
  wearHistory:Array.isArray(data.wearHistory)?data.wearHistory.filter(h=>h&&typeof h.date==='string'&&Array.isArray(h.names)&&h.names.every(n=>typeof n==='string')).slice(0,100):[],
- preferredForm:forms.includes(data.preferredForm)?data.preferredForm:'any',reduceMotion:!!data.reduceMotion});
+ preferredForm:forms.includes(data.preferredForm)?data.preferredForm:'any',personalize:data.personalize!==false,reduceMotion:!!data.reduceMotion});
  try{await save(null,{plans:importedPlans,studioPrefs:prefs})}catch{restoreState(previous);return}
  plans=importedPlans;studioPrefs=prefs;
  render();note('Backup restored')}catch{note('Could not open this backup. Choose a Closet Pair JSON file.')}}}
@@ -710,7 +771,7 @@ function mountDevicePieces(body,update,refresh){
  const panel=body.querySelector('.panel'),button=body.querySelector('#autoMatch');
  const temp=body.devicePieces=new Map();
  body.excluded=new Set();
- panel.querySelector('#autoResults').insertAdjacentHTML('afterend','<label class="button device-pick">Choose photos<input type="file" id="devicePhotos" accept="image/*" multiple></label><p class="muted">Check each suggested category and color. Tap a field to correct it.</p><p id="deviceStatus" role="status"></p><div id="deviceList"></div><button id="saveDevice" hidden>Save to Closet</button><button id="quickMatch" hidden disabled>Check match</button><div id="deviceResultSlot"></div>'+(items.length?'<h3>From your closet</h3>':''));
+ panel.querySelector('#autoResults').insertAdjacentHTML('afterend','<label class="button device-pick">Choose photos<input type="file" id="devicePhotos" accept="image/*" multiple></label><p class="muted">Photos stay on this device. First use loads about 25 MB. Check the suggested tags and colors.</p><p id="deviceStatus" role="status"></p><div id="deviceList"></div><button id="saveDevice" hidden>Save to Closet</button><button id="quickMatch" hidden disabled>Check match</button><div id="deviceResultSlot"></div>'+(items.length?'<h3>From your closet</h3>':''));
  const input=panel.querySelector('#devicePhotos'),status=panel.querySelector('#deviceStatus'),list=panel.querySelector('#deviceList');
  const commit=panel.querySelector('#saveDevice'),quick=panel.querySelector('#quickMatch');
  const aiOpen=panel.querySelector('#aiCutout'),aiFile=panel.querySelector('#aiPhoto'),complete=panel.querySelector('#completeMatch');
@@ -820,24 +881,39 @@ function mountDevicePieces(body,update,refresh){
      if(cut)guess=suggestType(garment);
      color=detect(garment)||color;
     }catch{}
+    status.textContent='Reading colors and tags · '+(added.length+errors+1)+' of '+files.length+'…';
+    const analysis=await GarmentAnalysis.measure(c,body);
+    if(!body.isConnected)break;
     im.src='';c.width=c.height=1;
     const name=guess;
     const i={id:uid(),category:typeCatalog.get(name).category,garmentType:name,name,color,photo,pattern:'solid',formality:'casual',patternKnown:false,formalityKnown:false,temporary:true};
+    GarmentAnalysis.apply(i,analysis);
+    GarmentFields.guess(i,analysis.tags);i.name=i.garmentType;
+    color=i.color;
     temp.set(i.id,i);added.push(i);
     const row=document.createElement('div');row.className='device-row';row.dataset.piece=i.id;
-    row.innerHTML='<img alt="Selected garment"><div><label>Suggested category<select>'+typeOptions(name)+'</select></label><label>Color <input type="color" value="'+color+'"> <span>'+esc(colorName(color))+'</span></label><button class="secondary">Remove</button></div>';
+    row.innerHTML='<img alt="Selected garment"><div><label>Suggested category<select>'+typeOptions(i.garmentType)+'</select></label><label>Color <input type="color" value="'+color+'"> <span>'+esc(colorName(color))+'</span></label><button class="secondary">Remove</button></div>';
     row.querySelector('img').src=cut||photo;
     row.querySelector('button').insertAdjacentHTML('beforebegin','<label class="include-label"><input class="include-piece" type="checkbox" checked> Include in match</label>');
     row.querySelector('.include-piece').onchange=e=>{
      if(e.target.checked)body.excluded.delete(i.id);else body.excluded.add(i.id);
      update();
     };
+    const panelRead=document.createElement('div');
+    panelRead.className='garment-read';row.append(panelRead);
+    const paintColors=()=>GarmentAnalysis.display(panelRead,i,value=>{
+     const input=row.querySelector('input[type=color]');
+     input.value=value;input.dispatchEvent(new Event('change'));
+    });
+    paintColors();
     const changed=async()=>{
+     paintColors();
      row.querySelector('span').textContent=colorName(i.color);
      body.querySelector('#autoResults').replaceChildren();
      refreshResult();
      if(!i.temporary)try{await save()}catch{status.textContent='Could not save the latest edit. Check available device storage.'}
     };
+    GarmentFields.device(row,i,analysis.tags,changed);
     row.querySelector('select').onchange=e=>{i.name=i.garmentType=e.target.value;i.category=typeCatalog.get(i.name).category;changed()};
     row.querySelector('input').onchange=e=>{i.color=e.target.value;changed()};
     row.querySelector('button').textContent='Unselect';row.querySelector('button').onclick=()=>{temp.delete(i.id);body.excluded.delete(i.id);cutoutCache.delete(photo);row.remove();syncSave();update();notice();if(!i.temporary)note('Removed from this match. Still saved in Closet.')};

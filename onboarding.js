@@ -34,11 +34,17 @@ main.querySelector('h1').insertAdjacentHTML('afterend',`
   <p>Start with two pieces you’re thinking of wearing, or check a whole outfit in one photo.</p>
   <dl>
    <dt>Check → Pick pieces</dt>
-   <dd>Select two or more pieces from your closet or tap Choose photos. Check the suggested categories and colors, then tap Check match. Save the pieces to keep new photos. Add pattern and formality later in Closet → Edit.</dd>
+   <dd>Select two or more pieces from your closet or tap Choose photos. Check the suggested categories and colors, then tap Check match. Save the pieces to keep new photos. Review your tags before saving.</dd>
+   <dt>Garment colors</dt>
+   <dd>Choose photos or apply a crop in Closet. We estimate up to four colors inside each garment. Tap one to make it the matching color. First use loads about 25 MB on this device.</dd>
+   <dt>Suggested tags</dt>
+   <dd>Use one photo per garment. Review the suggested category, pattern and style before saving. Edit → Recheck photo replaces the draft suggestions. Save to keep them. Streetwear and sporty count as casual, and checks and prints count as patterned.</dd>
    <dt>AI cutout</dt>
    <dd>Choose one piece from your phone or closet. Tap Run on device, then compare the edges. You can keep the standard photo or use the AI cutout. Save new pieces to keep them.</dd>
    <dt>Auto-match</dt>
    <dd>Tap Auto-match for suggestions from your closet. Select a favorite or upload pieces first to match around them. Two tops count as alternatives. Use this match selects the suggested pieces.</dd>
+   <dt>Personalized suggestions</dt>
+   <dd>Save a look or open More details to record a wear or dislike. Run Auto-match again or visit Top picks. Closet Pair favors pieces and pairings you return to, and shows similar outfits less often after a dislike. Scores stay consistent. Turn personalization off in Settings at any time.</dd>
    <dt>Check a photo</dt>
    <dd>Crop around one person. Review the highlighted clothes, correct any colors and confirm the selection to see a score out of 100 and a styling tip.</dd>
    <dt>Copy this look</dt>
