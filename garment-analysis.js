@@ -21,7 +21,7 @@ const GarmentAnalysis=(()=>{
     const ctx=thumb.getContext('2d',{willReadFrequently:true});
     ctx.drawImage(canvas,0,0,320,320);
     const pixels=ctx.getImageData(0,0,320,320).data;
-    worker ||= new Worker('./garment-worker.js?v=55');
+    worker ||= new Worker('./garment-worker.js?v=56.1');
     worker.onerror=e=>{e.preventDefault();finish(unavailable(),true)};
     worker.onmessage=({data})=>{if(data.analysis)finish(data.analysis)};
     // Avoid a long wait per photo if the device cannot start the worker.

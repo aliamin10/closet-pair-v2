@@ -3,6 +3,21 @@ importScripts('./garment-labels.js?v=55');
 // Compare each image embedding with the local text vectors. These are
 // similarities, not probabilities. A narrow lead is flagged in the editor.
 let visionSession;
+// GitHub uploads may place the same model folder alongside vendor.
+// Resolve against the worker URL so Pages subdirectories work as well.
+async function openGarmentModel(){
+ let failure;
+ for(const path of ['./garment-1/image.onnx','./vendor/garment-1/image.onnx']){
+  try{
+   const response=await fetch(new URL(path,self.location.href),{mode:'same-origin'});
+   if(!response.ok||response.headers.get('content-type')?.includes('text/html'))continue;
+   const bytes=new Uint8Array(await response.arrayBuffer());
+   if(bytes.byteLength!==8957138)continue; // Pinned TinyCLIP image graph.
+   return await self.ort.InferenceSession.create(bytes,{executionProviders:['wasm']});
+  }catch(error){failure=error}
+ }
+ throw failure||new Error('The garment model is missing or incomplete.');
+}
 const prototypes=Object.fromEntries(Object.entries(garmentLabels).map(([group,entries])=>[
  group,Object.entries(entries).map(([label,encoded])=>{
   const vector=new Int8Array(Uint8Array.from(atob(encoded),c=>c.charCodeAt(0)).buffer);
@@ -82,7 +97,7 @@ async function labelGarment(pixels,mask,width,height){
  let input,outputs;
  try{
   if(!self.ort)return null;
-  visionSession ||= await self.ort.InferenceSession.create(new URL('./vendor/garment-1/image.onnx',self.location.href).href,{executionProviders:['wasm']});
+  visionSession ||= await openGarmentModel();
   input=imageTensor(pixels,mask,box,width,height);
   outputs=await visionSession.run({pixel_values:input});
   const features=outputs.image_embeds.data;
