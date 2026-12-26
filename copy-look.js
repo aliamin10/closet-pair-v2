@@ -1,11 +1,28 @@
 // Styling photos and detected colors live only in this view.
 function mountCopyLook(body){
-  body.innerHTML='<section class="panel copy-look"><h2>Copy this look</h2><p>Find similar colors in your closet. This does not copy the cut, fit or style.</p><label>Choose a styling photo<input type="file" accept="image/*" class="copy-file"></label><p class="muted">The styling photo stays on this device and is never saved.</p><div class="copy-crop photo-crop" hidden></div><p class="copy-status muted" role="status"></p><div class="copy-review" hidden><canvas class="copy-canvas" aria-label="Clothing color review"></canvas><div class="actions"><button type="button" class="secondary copy-adjust">Adjust crop</button></div><p class="muted">Correct the colors below, or select a region and tap the clothing in the photo.</p><div class="copy-colors"><label>Upper body<input type="color" class="copy-upper" value="#777777"></label><label>Lower body<input type="color" class="copy-lower" value="#777777"></label></div><label class="copy-jacket-label"><input type="checkbox" class="copy-has-jacket"> This look has a jacket</label><label class="copy-jacket-wrap" hidden>Jacket color<input type="color" class="copy-jacket" value="#777777"></label><div class="actions"><button type="button" class="secondary copy-pick" data-region="upper">Tap upper color</button><button type="button" class="secondary copy-pick" data-region="lower">Tap lower color</button><button type="button" class="secondary copy-pick copy-pick-jacket" data-region="jacket" hidden>Tap jacket color</button></div><label>Shoes<select class="copy-shoes"><option value="none">No shoes</option></select></label><label class="copy-confirm-label"><input type="checkbox" class="copy-confirm"> I checked the crop and colors</label><button type="button" class="copy-find" disabled>Find color matches</button></div><div class="copy-results" aria-live="polite"></div></section>';
+  body.innerHTML='<section class="panel copy-look"><h2>Copy this look</h2><p>Find similar colors in your closet. This does not copy the cut, fit or style.</p><label>Choose a styling photo<input type="file" accept="image/*" class="copy-file"></label><p class="muted">The styling photo stays on this device and is never saved.</p><div class="copy-crop photo-crop" hidden></div><p class="copy-status muted" role="status"></p><div class="copy-review" hidden><canvas class="copy-canvas" aria-label="Clothing color review"></canvas><div class="actions"><button type="button" class="secondary copy-adjust">Adjust crop</button></div><p class="muted">Correct the colors below, or select a region and tap the clothing in the photo.</p><label class="copy-mode">Outfit type<select class="copy-type"><option value="separates">Top and bottom</option><option value="one-piece">One piece · dress, jumpsuit or abaya</option></select></label><div class="copy-colors"><label><span class="copy-upper-label">Upper body</span><input type="color" class="copy-upper" value="#777777"></label><label>Lower body<input type="color" class="copy-lower" value="#777777"></label></div><label class="copy-jacket-label"><input type="checkbox" class="copy-has-jacket"> This look has a jacket</label><label class="copy-jacket-wrap" hidden>Jacket color<input type="color" class="copy-jacket" value="#777777"></label><div class="actions"><button type="button" class="secondary copy-pick" data-region="upper">Tap upper color</button><button type="button" class="secondary copy-pick" data-region="lower">Tap lower color</button><button type="button" class="secondary copy-pick copy-pick-jacket" data-region="jacket" hidden>Tap jacket color</button></div><label>Shoes<select class="copy-shoes"><option value="none">No shoes</option></select></label><label class="copy-confirm-label"><input type="checkbox" class="copy-confirm"> I checked the crop and colors</label><button type="button" class="copy-find" disabled>Find color matches</button></div><div class="copy-results" aria-live="polite"></div></section>';
   const q=s=>body.querySelector(s), status=q('.copy-status'),review=q('.copy-review'),editor=q('.copy-crop'),canvas=q('.copy-canvas'),ctx=canvas.getContext('2d');
   const original=document.createElement('canvas'),base=document.createElement('canvas');
   const upper=q('.copy-upper'),lower=q('.copy-lower'),jacket=q('.copy-jacket'),hasJacket=q('.copy-has-jacket');
   const shoes=q('.copy-shoes'),results=q('.copy-results'),confirm=q('.copy-confirm'),find=q('.copy-find');
-  let reviewed=false,manualNeeded=new Set();
+  const mode=q('.copy-type'),one=()=>mode.value==='one-piece';
+  let reviewed=false,manualNeeded=new Set(),manualMode=false,mainColor='',topColor='';
+  mode.onchange=()=>{
+    region='';results.replaceChildren();resetReview();
+    lower.closest('label').hidden=q('[data-region="lower"]').hidden=one();
+    q('.copy-upper-label').textContent=one()?'Main color':'Upper body';
+    q('[data-region="upper"]').textContent=one()?'Tap garment color':'Tap upper color';
+    if(one())status.textContent='Check the main garment color. Tap the garment to correct it.';
+    else status.textContent='Check the upper and lower colors before matching.';
+    if(manualMode){
+      if(one())manualNeeded.delete(lower);else manualNeeded.add(lower);
+      status.textContent='Check the garment color'+(one()?'':'s')+' before matching.';
+      if(!manualNeeded.size)ready();
+    }else if(mask){
+      upper.value=one()?mainColor:topColor;
+      ready();
+    }
+  };
   function edited(el){
     results.innerHTML='';
     if(manualNeeded.delete(el)&&!manualNeeded.size)ready();
@@ -25,14 +42,14 @@ function mountCopyLook(body){
       ctx.putImageData(im,0,0);
     }
   }
-  function manual(message){stop();mask=null;paint();reviewed=false;confirm.checked=false;find.disabled=true;manualNeeded=new Set([upper,lower]);status.textContent=message+' Use the color controls or tap each region to correct it.'}
+  function manual(message){stop();mask=null;paint();reviewed=false;confirm.checked=false;find.disabled=true;manualMode=true;manualNeeded=new Set(one()?[upper]:[upper,lower]);status.textContent=message+' Use the color controls or tap each region to correct it.'}
   function crop(){
     ++generation;stop();resetReview();mask=null;region='';review.hidden=true;results.innerHTML='';
     mountOutfitCrop(editor,original,box,apply);
     status.textContent='Crop to the person whose colors you want.';
   }
   function apply(b){
-    box=b;manualNeeded.clear();resetReview();const id=++generation;editor.hidden=true;review.hidden=false;results.innerHTML='';
+    box=b;manualMode=false;manualNeeded.clear();resetReview();const id=++generation;editor.hidden=true;review.hidden=false;results.innerHTML='';
     const x=Math.round(b.x*original.width),y=Math.round(b.y*original.height);
     const w=Math.max(1,Math.min(original.width-x,Math.round(b.w*original.width))),h=Math.max(1,Math.min(original.height-y,Math.round(b.h*original.height)));
     const scale=Math.min(1,640/Math.max(w,h));
@@ -70,8 +87,9 @@ function mountCopyLook(body){
           const lowMask=maskInRect(mask,W,H,{x0:0,y0:mid,x1:W,y1:y1+1});
           const a=extractPhotoPalette(pixels,topMask,5)[0],b=extractPhotoPalette(pixels,lowMask,5)[0];
           if(!a||!b){manual('Both body regions could not be read.');return}
-          upper.value=jacket.value=a.color;lower.value=b.color;paint();
-          status.textContent=main.multiple||possiblePeopleSplit(full,W,H)?'Several people may be visible. Adjust the crop to your person before using these colors.':'Highlighted clothing was used. Upper and lower regions are estimates. Check both colors.';
+          topColor=a.color;mainColor=extractPhotoPalette(pixels,mask,5)[0]?.color||a.color;
+          upper.value=one()?mainColor:topColor;jacket.value=a.color;lower.value=b.color;paint();
+          status.textContent=one()?'Check the main garment color.':'Check the upper and lower colors. The dividing line is an estimate.';
           stop();ready();
         }catch(_){manual('Clothing colors could not be read.')}
       };
@@ -98,11 +116,11 @@ function mountCopyLook(body){
   };
   q('.copy-find').onclick=()=>{
     if(!reviewed||!confirm.checked)return;
-    const targets=[['top',upper.value],['bottom',lower.value]];if(hasJacket.checked)targets.push(['outerwear',jacket.value]);
+    const targets=one()?[['one-piece',upper.value]]:[['top',upper.value],['bottom',lower.value]];if(hasJacket.checked)targets.push(['outerwear',jacket.value]);
     const selected=items.find(i=>i.id===shoes.value&&i.category==='shoes');
     const ranked=targets.map(([category,color])=>{
       const lab=colorLab(...rgb(color));
-      return {category,color,choices:items.filter(i=>i.category===category&&!isPreviewDress(i)).map(i=>({i,d:photoLabDistance(lab,colorLab(...rgb(i.color)))})).sort((a,b)=>a.d-b.d)};
+      return {category,color,choices:items.filter(i=>category==='one-piece'?isPreviewDress(i):i.category===category&&!isPreviewDress(i)).map(i=>({i,d:photoLabDistance(lab,colorLab(...rgb(i.color)))})).sort((a,b)=>a.d-b.d)};
     });
     const missing=ranked.filter(r=>!r.choices.length||r.choices[0].d>24);
     if(missing.length){
@@ -118,7 +136,7 @@ function mountCopyLook(body){
       return '<article class="autoLook">'+compactLook(score(list),'<p>'+list.map((i,j)=>esc(i.name)+' · '+esc(describePhotoColor(i.color))+(j<targets.length?' ('+(photoLabDistance(colorLab(...rgb(i.color)),colorLab(...rgb(targets[j][1])))<8?'very close to ':'similar to ')+esc(describePhotoColor(targets[j][1]))+' '+(targets[j][0]==='outerwear'?'jacket':targets[j][0])+')':' (your choice)')).join('<br>')+'</p>')+'</article>';
     }).join('');
     results.querySelectorAll('.autoLook').forEach((el,n)=>wireShare(el,score(selected?[...options[n].list,selected]:options[n].list)));
-    wireLookButtons(results);
+    wireLookButtons(results);results.scrollIntoView({block:'start'});
   };
   const observer=new MutationObserver(()=>{if(!body.isConnected){alive=false;++generation;stop();observer.disconnect()}});
   observer.observe(document.body,{childList:true,subtree:true});

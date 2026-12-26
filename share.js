@@ -31,19 +31,26 @@ function wireShare(panel,result,source=null){
  const share=panel.querySelector('[data-share]'),download=panel.querySelector('[data-card-save]');
  const toggle=panel.querySelector('#sharePhoto');
  if(panel.closest('#checkResult'))share.id='shareScore';
+ const preview=panel.querySelector('.card-preview img');
  const list=result.list;
  let file=null,version=0;
  function ready(value){share.disabled=!value;if(download)download.disabled=!value}
  async function prepare(){
   const ticket=++version;
+  preview?.removeAttribute("src");
   ready(false);
   try{
-   const images=source?(toggle.checked?[source]:[]):(await Promise.all(list.map(async i=>i.photo?loadShareImage(await makeCutout(i.photo)||i.photo):null))).filter(Boolean);
+   const images=source?(toggle.checked?[source]:[]):(await Promise.all(list.map(async i=>i.photo?loadShareImage(await pieceCutout(i)||i.photo):null))).filter(Boolean);
    if(ticket!==version||!panel.isConnected)return;
    const blob=await makeShareCard(list,result,images);
    if(ticket!==version||!panel.isConnected)return;
    if(!blob)throw Error();
    file=new File([blob],'closet-pair-score.png',{type:'image/png'});
+   if(preview){
+    const reader=new FileReader();
+    reader.onload=()=>{if(ticket===version&&panel.isConnected)preview.src=reader.result};
+    reader.readAsDataURL(blob);
+   }
    ready(true);
   }catch{if(panel.isConnected)note('Could not prepare the card. Try checking the look again.')}
  }

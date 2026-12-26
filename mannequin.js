@@ -11,7 +11,7 @@ function isolatePixels(pixels){
    };
    const timer=setTimeout(fail,6000);
    try{
-    cutWorker ||= new Worker('./cut-worker.js?v=45');
+    cutWorker ||= new Worker('./cut-worker.js?v=51');
     cutWorker.onerror=fail;
     cutWorker.onmessage=e=>{clearTimeout(timer);resolve(e.data);idleCut=setTimeout(()=>{cutWorker?.terminate();cutWorker=null},15000)};
     cutWorker.postMessage(pixels);
@@ -59,7 +59,7 @@ async function mountBoard(root){
  const pieces=[];
  for(const item of list){
   if(!root.isConnected)return;
-  const cut=await makeCutout(item.photo);
+  const cut=await pieceCutout(item);
   const original=/^data:image\/(png|jpeg|webp|gif);base64,/i.test(item.originalPhoto)?item.originalPhoto:item.photo;
   const box=document.createElement('div'),image=new Image();
   const slot=pieceSlot(item);
@@ -116,13 +116,38 @@ const figureVisibility=typeof IntersectionObserver==='function'?new Intersection
 function queueFigure(root){if(figureVisibility)figureVisibility.observe(root);else mountBoard(root)}
 const figureObserver=new MutationObserver(records=>{
   for(const record of records)for(const node of record.removedNodes)if(node.nodeType===1&&figureVisibility){
+    node.querySelectorAll('[data-closet-piece]').forEach(img=>previewObserver?.unobserve(img));
     if(node.matches('[data-board]'))figureVisibility.unobserve(node);
     node.querySelectorAll('[data-board]').forEach(e=>figureVisibility.unobserve(e));
   }
   for(const record of records)for(const node of record.addedNodes)if(node.nodeType===1){
+    node.querySelectorAll('[data-closet-piece]').forEach(img=>previewObserver?.observe(img));
     if(node.matches('[data-board]'))queueFigure(node);
     node.querySelectorAll('[data-board]').forEach(queueFigure);
   }
 });
 figureObserver.observe(document.body,{childList:true,subtree:true});
 
+
+// v51 can retry an older background removal using its untouched crop.
+async function pieceCutout(item){
+ const chosen=refinedPhoto(item);if(chosen)return chosen;
+ if(item.originalPhoto){
+  const fresh=await makeCutout(item.originalPhoto);
+  if(fresh)return fresh;
+ }
+ return makeCutout(item.photo);
+}
+
+// Only prepare thumbnails as they approach the viewport.
+const previewObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+ for(const entry of entries){
+  if(!entry.isIntersecting)continue;
+  const img=entry.target;
+  previewObserver.unobserve(img);
+  const item=items.find(i=>i.id===img.dataset.closetPiece);
+  if(item)pieceCutout(item).then(cut=>{
+   if(cut&&img.isConnected){img.src=cut;img.classList.add('trimmed')}
+  });
+ }
+},{rootMargin:'100px'}):null;

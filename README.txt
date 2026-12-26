@@ -1,23 +1,28 @@
-Closet Pair v49 | Complete website
+Closet Pair v52 | Private development build
 
-Extract this ZIP before uploading. Place index.html and all the other files
-and folders at the root of the existing Closet Pair site. Keep vendor/ and
-its subfolders intact. Do not upload the ZIP itself as a web page.
-No previous package, package manager, API key or build step is required.
+Keep this build off the public site while phone testing and review of the
+model distribution terms are pending. It contains the complete static
+app and both local model runtimes. It contains no personal photos or data.
+Serve the extracted folder on localhost or a private HTTPS test site.
+Opening index.html as a file does not support workers or offline setup.
+Use test data. Keep your v51 ZIP and export a backup before testing.
 
-Use the current HTTPS site address. Opening index.html as a local file
-does not support service workers. Keep the same site and browser to keep
-access to your saved closet. Before updating, use Settings > Export JSON.
-The website package contains no personal closet, photo library or backup.
+Check > Pick pieces > Choose photos, or Closet > Add/Edit. For new
+Closet photos, apply the crop first. Choose Try AI cutout > Run on device.
+Compare the edges on light and dark backgrounds. Choose Use AI cutout or
+Cancel. Save the item to keep it. Review AI cutout > Use standard reverses
+the choice. Existing photos and color tags remain in place. Refined PNGs
+increase storage use and backup size. Only choose them if they look better.
 
-To prepare for offline use, load the site once while online. Open Check >
-Check a photo and wait for the detector to finish loading. The detector is
-stored separately from the app. Browser storage may be cleared or evicted.
+The default cutout is unchanged. The first optional AI run downloads
+about 16 MB of local files. Run once online and allow the site to finish
+caching before testing offline. The full-outfit photo detector is separate.
+Open Check a photo once online to prepare that model for offline use too.
+If storage is cleared or the cache is evicted, reconnect before retrying.
+There is no Python server, CDN, or remote photo processing.
 
-This version updates color scoring and advice. Measured colors below 5%
-of the reviewed clothing area remain visible in the palette but do not
-drive the score or tips. Manual taps have no measured area.
-The estimates are styling suggestions. They cannot establish real fit.
-
-The local MediaPipe runtime and model are in vendor/. See the notices
-and license in that folder. The file mannequin.js renders the outfit board.
+Still pending
+- Real iPhone and Android checks, including camera, native sharing,
+  memory usage and offline reopening on both phones.
+- 27 more garment examples for the planned 30-photo comparison.
+- Model distribution review and release approval.

@@ -405,3 +405,52 @@ main .picker-panel.has-device:not(:has(.matchitem)) #clearMatch{width:100%}
 .preferences h2{padding-top:18px;margin-top:18px;border-top:1px solid var(--line)}
 .preferences>label{display:flex;align-items:center;gap:8px}
 .preferences input[type=checkbox]{width:19px;height:19px;margin:0}
+
+/* Keep the decision in reach on tall closets, above the safe area. */
+main .match-actions [hidden],main .matchitem[hidden],main #noPieces[hidden]{display:none!important}
+main .match-actions.active{
+ position:sticky;bottom:calc(72px + env(safe-area-inset-bottom));z-index:6;
+ display:flex;flex-wrap:nowrap;gap:8px;align-items:stretch;padding:8px;
+ margin:12px -7px;background:var(--white);border:1px solid var(--line);
+ border-radius:18px;box-shadow:0 4px 16px #13100816
+}
+main .match-actions.active button{flex:1;min-width:0;padding-inline:9px;margin:0;white-space:normal}
+main .match-actions.active #clearMatch{flex:0 0 auto}
+.pick-filter{display:grid;grid-template-columns:1.1fr 1fr;gap:8px;margin:2px 0 14px}
+.pick-filter>*{min-width:0;width:100%;margin:0}
+#autoResults,#checkResult{scroll-margin-top:12px}
+#notice:not(:empty){display:flex;justify-content:space-between;align-items:center;gap:8px;left:50%;transform:translateX(-50%);width:min(90%,420px);bottom:calc(82px + env(safe-area-inset-bottom));pointer-events:none}
+#notice button{pointer-events:auto;background:transparent;color:inherit;text-decoration:underline;padding:5px 10px;margin:0}
+body:has(.match-actions.active) #notice:not(:empty){bottom:calc(151px + env(safe-area-inset-bottom))}
+#crop:not([hidden]){display:block;max-height:55vh;width:auto;height:auto;max-width:100%;margin:12px auto}
+#preview{object-fit:contain}
+.brand{min-height:44px}
+.card-preview img{display:block;width:min(100%,320px);margin:0 auto 12px;border-radius:12px}
+.card-preview img:not([src]){display:none}
+.outfit-board .board-piece img{filter:none}
+.outfit-board .board-upper.layered{align-items:flex-start}
+.device-row .guess{font-size:.8rem;color:var(--muted);margin:0 0 4px}
+.copy-mode{margin:10px 0 16px}
+.copy-mode select{margin-top:6px}
+@media(max-width:360px){.pick-filter{grid-template-columns:1fr}}
+.card img.trimmed,.matchitem img.trimmed{padding:9px;object-fit:contain}
+#deviceList .device-row img{padding:4px}
+#autoResults .autoResults{margin-bottom:20px}
+
+/* Opt-in garment previews */
+.device-row>.refine-button{grid-column:1/-1}
+.refine-button{width:100%;min-height:44px;margin:0 0 8px}
+.refine-dialog{width:min(95vw,490px);max-height:90vh;max-height:90dvh;overflow:auto;overscroll-behavior:contain;box-sizing:border-box;padding:18px;border:1px solid var(--line);border-radius:20px;background:var(--white);color:var(--ink);margin:auto}
+.refine-dialog::backdrop{background:rgb(12 17 14 / .58)}
+.refine-dialog h2{margin:6px 0;font-size:24px}
+.refine-dialog p{font-size:14px;margin:10px 0}
+.refine-dialog button{width:100%;margin:7px 0 0;min-height:44px}
+.refine-dialog [hidden]{display:none!important}
+.refine-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.refine-pair figure{margin:0;min-width:0;background:#1d2220;color:#fff;border-radius:12px;padding:8px}
+.refine-pair.light figure{background:#eeeae2;color:#24251e}
+.refine-pair figcaption{color:inherit;font-size:14px;text-align:center;font-weight:650;margin:2px 0 6px}
+.refine-pair img{display:block;width:100%;height:clamp(136px,25vh,235px);object-fit:contain}
+.refine-dialog .refine-tone{display:flex;align-items:center;gap:9px;min-height:44px;font-size:14px;margin:4px 0}
+.refine-tone input{width:20px;height:20px}
+body:has(.refine-dialog[open]){overflow:hidden}

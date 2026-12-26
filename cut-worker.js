@@ -9,6 +9,7 @@ function isolate(pixels){
  if(box&&isWhole(pixels,box)){
   if(!transparent){
    trimStudioShadow(pixels,original);
+   smoothContour(pixels,original);
    refineEdges(pixels);
    // Re-measure after trimming and discard detached shadow fragments.
    box=connectedCutout(pixels,true);
@@ -20,8 +21,9 @@ function isolate(pixels){
  if(transparent)return null;
  box=paleStudioCutout(pixels);
  if(!box||!isWhole(pixels,box)){pixels.data.set(original);return null}
+ smoothContour(pixels,original);
  refineEdges(pixels);
- return box;
+ return connectedCutout(pixels,true);
 }
 
 // Feather the mask without mixing white background pixels into the fabric.
@@ -38,15 +40,19 @@ function refineEdges({data:d,width:w,height:h}){
   if(count===9)continue;
   if(count<3){d[k+3]=0;continue}
   const nx=Math.sign(dx),ny=Math.sign(dy);
-  const tx=x+nx*3,ty=y+ny*3;
+  const tx=x+nx*2,ty=y+ny*2;
   if(tx>=0&&tx<w&&ty>=0&&ty<h){
    const inside=(ty*w+tx)*4;
    if(src[inside+3]===255){
-    const lift=Math.min(...[0,1,2].map(c=>src[k+c]-src[inside+c]));
-    if(lift>14)for(let c=0;c<3;c++)d[k+c]=Math.round(.12*src[k+c]+.88*src[inside+c]);
+    // Replace contaminated edge colors with fabric samples from just inside.
+    // Leave the interior untouched, including stitching and printed details.
+    const delta=src[k+1]-src[inside+1];
+    const neutral=Math.abs(src[k]-src[k+2])<12;
+    const blend=delta>12||neutral&&Math.abs(delta)>7?.90:.37;
+    for(let c=0;c<3;c++)d[k+c]=Math.round((1-blend)*src[k+c]+blend*src[inside+c]);
    }
   }
-  d[k+3]=Math.min(src[k+3],Math.round(255*Math.max(0,(count-2)/6)));
+  d[k+3]=Math.min(src[k+3],Math.round(255*Math.max(0,(count-3)/5)));
  }
 }
 // A cutout that ate into pale fabric is left as strips and specks. Real garments
@@ -100,8 +106,11 @@ function connectedCutout({data:d,width:w,height:h},maskOnly=false){
    function add(p){
      if(seen[p])return;seen[p]=1;
      const j=p*4+3,r=dist(p);
-     if(r<=limit||d[j]<50){d[j]=0;queue[b++]=p}
-     else if(r<limit+4)d[j]*=(r-limit)/4;
+     // A warm shearling collar can be almost as bright as the paper.
+     // Compare channel separation, not only overall distance from white.
+     const warmTrim=protectTrim&&d[j-2]>162&&d[j-3]-d[j-1]>Math.max(8,bg[0]-bg[2]+6);
+     if((r<=limit&&!warmTrim)||d[j]<50){d[j]=0;queue[b++]=p}
+     else if(!warmTrim&&r<limit+4)d[j]*=(r-limit)/4;
    }
    // A light matte around dark clothing often extends several pixels past
    // the seam. Only relax the threshold when the center is clearly darker.
@@ -110,7 +119,8 @@ function connectedCutout({data:d,width:w,height:h},maskOnly=false){
      const k=(y*w+x)*4;samples++;
      if((d[k]+d[k+1]+d[k+2])/3<162)dark++;
    }
-   if(Math.min(...bg)>225&&dark>samples*.56)limit=Math.max(limit,31);
+   const protectTrim=Math.min(...bg)>205&&dark>samples*.25;
+   if(protectTrim&&Math.min(...bg)>225&&dark>samples*.56)limit=Math.max(limit,31);
    edge.forEach(add);
    while(a<b){const p=queue[a++];if(p%w)add(p-1);if(p%w<w-1)add(p+1);if(p>=w)add(p-w);if(p<n-w)add(p+w)}
  }
@@ -177,7 +187,7 @@ function paleStudioCutout({data:d,width:w,height:h}){
  if(top<h*.025||bottom>h*.975||bottom-top<h*.23||right-left<w*.24||bounds.filter(Boolean).length<(bottom-top)*.93)return null;
  // Close short gaps caused by ribbing or creases. Long gaps between
  // sleeves and torso must remain background, even on pale knits.
- const maxGap=Math.max(3,Math.round((right-left)*.045));
+ const maxGap=Math.max(2,Math.round((right-left)*.012));
  for(let y=top;y<=bottom;y++){
   let prev=-1;
   for(let x=left;x<=right;x++)if(solid[y*w+x]){
@@ -190,6 +200,17 @@ function paleStudioCutout({data:d,width:w,height:h}){
   for(let y=top;y<=bottom;y++)if(solid[y*w+x]){
    if(prev>=0&&y-prev<=maxGap)for(let a=prev+1;a<y;a++)solid[a*w+x]=1;
    prev=y;
+  }
+ }
+ // Discard narrow shadow threads along the inside of a cuff.
+ for(let y=top;y<=bottom;y++){
+  let start=-1;
+  for(let x=left;x<=right+1;x++){
+   if(x<=right&&solid[y*w+x]){if(start<0)start=x}
+   else if(start>=0){
+    if(x-start<=maxGap)solid.fill(0,y*w+start,y*w+x);
+    start=-1;
+   }
   }
  }
  // Fill enclosed interior holes while retaining gaps open to the backdrop.
@@ -226,8 +247,8 @@ function trimStudioShadow({data:d,width:w,height:h},source){
  for(let p=0;p<n;p++){
   const k=p*4,r=d[k],g=d[k+1],blue=d[k+2];
   if(d[k+3]<32)continue;
-  if(dark[p]||r-blue>16){distance[p]=1;queue[b++]=p}
-  else if(Math.max(r,g,blue)-Math.min(r,g,blue)<=12)fringe[p]=1;
+  if(dark[p]||r-blue>9){distance[p]=1;queue[b++]=p}
+  else if(Math.max(r,g,blue)-Math.min(r,g,blue)<=10)fringe[p]=1;
  }
  function near(q,depth){
   if(fringe[q]&&!distance[q]){distance[q]=depth;queue[b++]=q}
@@ -256,5 +277,19 @@ function trimStudioShadow({data:d,width:w,height:h},source){
   d[p*4+3]=0;
   if(p%w)clear(p-1,step);if(p%w<w-1)clear(p+1,step);
   if(p>=w)clear(p-w,step);if(p<n-w)clear(p+w,step);
+ }
+}
+
+// Local majority filtering smooths jagged edge pixels without a uniform
+// erosion that would shrink a hem or erase a thin strap.
+function smoothContour({data:d,width:w,height:h},original){
+ const src=d.slice();
+ for(let y=2;y<h-2;y++)for(let x=2;x<w-2;x++){
+  const p=y*w+x,k=4*p,opaque=src[k+3]>=128;
+  if([p-1,p+1,p-w,p+w].every(i=>(src[4*i+3]>=128)===opaque))continue;
+  let count=0;
+  for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++)if(src[4*(p+j*w+i)+3]>=128)count++;
+  if(count<=7)d[k+3]=0;
+  else if(count>=17)d[k+3]=original[k+3];
  }
 }

@@ -63,22 +63,22 @@ function evaluateLook(list,{photo=false,preferred='any',penalty=0,weights=null}=
   details.push({label:'Light and dark',text:contrast>.28?'There is clear light-to-dark contrast.':colors.length>1?'The tones have similar brightness. Texture can add definition.':'One tone was sampled, so contrast cannot be assessed.'});
   let styleConcern='';
   if(!photo){
-    const levels=list.map(i=>forms.indexOf(i.formality)).filter(n=>n>=0);
+    const levels=list.filter(i=>i.formalityKnown!==false).map(i=>forms.indexOf(i.formality)).filter(n=>n>=0);
     const spread=levels.length?Math.max(...levels)-Math.min(...levels):0;
-    const patterned=list.filter(i=>i.pattern&&i.pattern!=='solid').length;
+    const patterned=list.filter(i=>i.patternKnown!==false&&i.pattern&&i.pattern!=='solid').length;
     // Avoid counting a single loud print as three independent failures.
     const stylePenalty=(spread===2?26:spread*8)+Math.min(40,Math.max(0,patterned-1)*16);
     points-=Math.min(stylePenalty,Math.max(0,points)*.60);
-    if(levels.length&&spread===0){points+=5;positives.push('The pieces share a formality level.')}
+    if(levels.length===list.length&&levels.length>1&&spread===0){points+=5;positives.push('The pieces share a formality level.')}
     if(preferred!=='any'&&levels.length&&levels.every(n=>n===forms.indexOf(preferred)))points+=4;
     if(spread>0){
       const counts=new Map();for(const level of levels)counts.set(level,(counts.get(level)||0)+1);
       const target=[...counts].sort((a,b)=>b[1]-a[1]||b[0]-a[0])[0][0];
-      const outlier=list.find(i=>forms.indexOf(i.formality)>=0&&forms.indexOf(i.formality)!==target);
-      styleConcern=outlier?.category?'The '+outlier.category+' has a different formality from the main direction.':'The pieces have different formality levels.';
+      const outlier=list.find(i=>i.formalityKnown!==false&&forms.indexOf(i.formality)>=0&&forms.indexOf(i.formality)!==target);
+      styleConcern=outlier?.category&&levels.length>2?'The '+outlier.category+(outlier.category==='shoes'?' are':' is')+' more '+(forms.indexOf(outlier.formality)>target?'formal':'casual')+' than the rest.':'The pieces have different formality levels.';
     }
     if(patterned>1)styleConcern=styleConcern||'Multiple patterns may compete.';
-    details.push({label:'Style and formality',text:styleConcern||'The tagged patterns and formality are consistent.'});
+    details.push({label:'Style and formality',text:styleConcern||(list.some(i=>i.formalityKnown===false||i.patternKnown===false)?'Unconfirmed pattern and formality details were skipped.':'The tagged patterns and formality are consistent.')});
   }else details.push({label:'Style and formality',text:'Photo colors alone cannot establish fit, fabric or formality.'});
   points-=Math.min(40,Math.max(0,penalty));
   const first=concerns[0]||styleConcern||positives[0];
@@ -106,7 +106,7 @@ function suggestColorChanges(list,{photo=false,preferred='any',penalty=0,weights
   ];
   const types={top:'sweater',bottom:'trousers',shoes:'shoes',outerwear:'jacket',accessory:'accessory'};
   const piece=(name,category)=>{
-    const kind=types[category];
+    const kind=category==='top'&&list.some(isPreviewDress)?'one-piece':types[category];
     if(category==='bottom'||category==='shoes')return 'a pair of '+name+' '+kind;
     return (/^[aeiou]/i.test(name)?'an ':'a ')+name+' '+kind;
   };
@@ -121,7 +121,7 @@ function suggestColorChanges(list,{photo=false,preferred='any',penalty=0,weights
     const old=index>=0?list[index]:null;
     for(const [name,color] of shades){
       if(old&&old.color.toLowerCase()===color)continue;
-      const item={color,category,pattern:'solid',formality:old?.formality||list[0].formality||'casual'};
+      const item={...(old||list[0]),color,category};
       const next=index<0?[...list,item]:list.map((v,n)=>n===index?item:v);
       const points=evaluateLook(next,{photo,preferred,penalty}).points;
       const gain=points-base;
@@ -277,7 +277,7 @@ function personalIdeas(ideas,list,photo,weights=null){
  return ideas.map(idea=>{
   const category=idea.category||(idea.source===-1?'accessory':'top');
   const lab=colorLab(...rgb(idea.color));
-  const choices=items.filter(i=>!used.has(i.id)&&i.category===category)
+  const choices=items.filter(i=>!used.has(i.id)&&i.category===category&&(category!=='top'||photo||isPreviewDress(i)===list.some(isPreviewDress)))
     .map(i=>({i,d:photoLabDistance(lab,colorLab(...rgb(i.color)))}))
     .filter(c=>c.d<=15).sort((a,b)=>a.d-b.d);
   const hit=choices.find(({i})=>photo||score([...list.filter(p=>p.category!==category),i]).points>=base);

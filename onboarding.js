@@ -27,6 +27,33 @@ checkPage=function(){baseCheck();showNotes()};
 wardrobe=function(){baseCloset();showNotes()};
 settings=function(){
 baseSettings();
+main.querySelector('h1').insertAdjacentHTML('afterend',`
+<section class="panel">
+ <details class="more-details" style="border:0;margin:0;padding:0">
+  <summary>How to use Closet Pair</summary>
+  <p>Start with two pieces you’re thinking of wearing, or check a whole outfit in one photo.</p>
+  <dl>
+   <dt>Check → Pick pieces</dt>
+   <dd>Select two or more pieces from your closet or tap Choose photos. Check the suggested categories and colors, then tap Check match. Save the pieces to keep new photos. Add pattern and formality later in Closet → Edit.</dd>
+   <dt>Auto-match my closet</dt>
+   <dd>Tap Auto-match my closet for suggestions. Want to wear a particular piece? Select it and tap Complete this look.</dd>
+   <dt>Check a photo</dt>
+   <dd>Crop around one person. Review the highlighted clothes, correct any colors and confirm the selection to see a score out of 100 and a styling tip.</dd>
+   <dt>Copy this look</dt>
+   <dd>Choose an inspiration photo, select separates or a one-piece and check the colors. Find pieces in your closet with similar colors. The cut and fit may differ.</dd>
+   <dt>Shop check</dt>
+   <dd>Choose a photo and tap the item you’re considering to see which of your clothes go with its color.</dd>
+   <dt>Closet</dt>
+   <dd>Tap Add to photograph or upload a piece. Crop it, check the color and category, then set the pattern and formality. Use Try AI cutout for tricky edges. Compare both previews, choose one and save the item. Run it once online to cache the model. Search or filter to edit or remove pieces.</dd>
+   <dt>Outfits</dt>
+   <dd>Browse Top picks or revisit Saved. Preview the outfit board, swap a piece, save, share or dislike a look. Tap Wear today to record it in Settings → Wear history.</dd>
+   <dt>Settings and backups</dt>
+   <dd>Choose Original or Dark, turn on high contrast or reduce motion. Use Export JSON before changing phones or clearing browser data. Import JSON replaces the current closet.</dd>
+   <dt>Privacy and offline use</dt>
+   <dd>Photo check shares just your score card unless you include your photo. No account needed. Your closet stays in this browser on this device. Before going offline, open Check a photo while online and wait for the detector to load.</dd>
+  </dl>
+ </details>
+</section>`);
 $('#export').addEventListener('click',()=>setFlag('backed-up',ownItems().length));
 main.insertAdjacentHTML('beforeend','<section class="panel notecard"><h2>Privacy</h2><p>'+PRIVACY+'</p></section>');
 };
