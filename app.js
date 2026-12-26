@@ -245,10 +245,12 @@ function checkPage(){
 main.innerHTML='<h1>Do these match?</h1><div class="checkchoices" aria-label="Check method"><button class="'+(checkMode==='items'?'':'secondary')+'" aria-pressed="'+(checkMode==='items')+'" onclick="setCheckMode(\'items\')">' +glyph('pieces')+'Pick pieces</button><button class="'+(checkMode==='photo'?'':'secondary')+'" aria-pressed="'+(checkMode==='photo')+'" onclick="setCheckMode(\'photo\')">' +glyph('photo')+'Check a photo</button><button class="'+(checkMode==='copy'?'':'secondary')+'" aria-pressed="'+(checkMode==='copy')+'" onclick="setCheckMode(\'copy\')">' +glyph('copy')+'Copy this look</button></div><div id="checkBody"></div>';
 let body=$('#checkBody');
 if(checkMode==='items'){
-body.innerHTML='<section class="panel"><div class="sectionhead"><h2>Your outfit</h2><span class="score" id="selectedCount">0 selected</span></div><p class="muted">Pick two or more items from your phone or closet.</p><button id="autoMatch">Auto-match my closet</button><div id="autoResults" aria-live="polite"></div><div class="matchgrid">'+items.map(i=>'<label class="matchitem"><input type="checkbox" value="'+i.id+'"><img loading="lazy" data-closet-piece="'+esc(i.id)+'" alt="" src="'+i.photo+'"><strong>'+esc(i.name)+'</strong><span class="muted">'+esc(pieceType(i))+' · '+colorName(i.color)+'</span></label>').join('')+'</div><div class="actions match-actions"><button id="completeMatch" hidden>Complete this look</button><button id="tryMatch" disabled>Check match</button><button class="secondary" id="clearMatch">Clear</button></div><div id="checkResult" role="status"></div></section>';
+body.innerHTML='<section class="panel"><div class="sectionhead"><h2>Your outfit</h2><span class="score" id="selectedCount">0 selected</span></div><p class="muted">Choose pieces or get outfit suggestions.</p><div class="check-tools"><button id="autoMatch">Auto-match</button><button id="aiCutout" class="secondary" aria-expanded="false" aria-controls="aiPicker">AI cutout</button></div><section id="aiPicker" hidden><h3>Refine one piece</h3><p class="muted">Compare the edges before you choose. Your photo stays on this device.</p><label class="button device-pick">Choose a photo<input id="aiPhoto" type="file" accept="image/*"></label><div id="aiPieces"></div></section><div id="autoResults" aria-live="polite"></div><div class="matchgrid">'+items.map(i=>'<label class="matchitem"><input type="checkbox" value="'+i.id+'"><img loading="lazy" data-closet-piece="'+esc(i.id)+'" alt="" src="'+i.photo+'"><strong>'+esc(i.name)+'</strong><span class="muted">'+esc(pieceType(i))+' · '+colorName(i.color)+'</span></label>').join('')+'</div><div class="actions match-actions"><button id="completeMatch" hidden>Auto-match</button><button id="tryMatch" disabled>Check match</button><button class="secondary" id="clearMatch">Clear</button></div><div id="checkResult" role="status"></div></section>';
 let boxes=[...document.querySelectorAll('.matchitem input')];
 const selected=()=>items.filter(i=>boxes.some(b=>b.checked&&b.value===i.id));
-const clearDevice=mountDevicePieces(body,update,selected,()=>{
+const includedUploads=()=>Array.from(body.devicePieces.values()).filter(i=>!body.excluded.has(i.id));
+const picked=()=>[...selected(),...includedUploads()];
+const clearDevice=mountDevicePieces(body,update,()=>{
   checkPage();
 });
 const grid=body.querySelector('.matchgrid'),dock=body.querySelector('.match-actions');
@@ -270,54 +272,69 @@ if(boxes.length){
 }
 $('#completeMatch').onclick=()=>$('#autoMatch').click();
 function update(){
+ if(body.closePicker)body.closePicker();
  generation++;
  body.querySelector('#autoResults').replaceChildren();
- let count=boxes.filter(b=>b.checked).length+body.devicePieces.size;$('#selectedCount').textContent=count+' selected';$('#tryMatch').disabled=count<2||!!body.preparing;
-const auto=body.querySelector('#autoMatch');
-const pinned=[...selected(),...body.devicePieces.values()];
-auto.textContent=count?'Complete this look':'Auto-match my closet';
-auto.hidden=!items.some(i=>!pinned.some(p=>p.id===i.id))||(!count&&items.length<2);
-const offer=count===1&&!auto.hidden;
-$('#completeMatch').hidden=!offer;
-$('#tryMatch').hidden=offer;
+ const pieces=picked(),count=pieces.length;
+ $('#selectedCount').textContent=count+' selected';
+ $('#tryMatch').disabled=count<2||!!body.preparing;
+ $('#completeMatch').hidden=!count;
+ $('#tryMatch').hidden=count===1;
 $('#tryMatch').textContent=count?'Check match ('+count+')':'Check match';
 dock.classList.toggle('active',count>0&&boxes.length>0);
 
 const quick=body.querySelector('#quickMatch');
-quick.disabled=$('#tryMatch').disabled;quick.hidden=!body.devicePieces.size||offer||boxes.length>0;
+quick.disabled=$('#tryMatch').disabled;quick.hidden=!body.devicePieces.size||count<2||boxes.length>0;
 quick.textContent='Check match ('+count+')';$('#checkResult').innerHTML='';
 const live=body.querySelector('#liveLayers');
 body.querySelector('.panel').classList.toggle('has-device',body.devicePieces.size>0);
 if(!body.preparing){
- const pieces=[...selected(),...body.devicePieces.values()];
+
  live.innerHTML=pieces.length?mannequinMarkup(pieces):'';
  live.hidden=!pieces.length;
 
 }
 boxes.forEach(b=>b.closest('label').classList.toggle('chosen',b.checked))}
 $('#autoMatch').onclick=async()=>{
-let button=$('#autoMatch'),result=$('#autoResults');
-const pinned=[...selected(),...body.devicePieces.values()],ticket=++generation;
-const collection=[...items,...pinned.filter(i=>i.temporary)];
-const complete=$('#completeMatch');complete.disabled=true;
-button.disabled=true;button.textContent='Matching your pieces…';result.innerHTML='<p>Matching your pieces…</p>';
-let suggestions;
-try{suggestions=await autoSuggestions(collection,pinned)}
-finally{button.disabled=false;complete.disabled=false;button.textContent=selected().length||body.devicePieces.size?'Complete this look':'Auto-match my closet'}
-if(ticket!==generation)return;
-if(!result.isConnected)return;
-if(!suggestions.length){
- result.textContent='No compatible addition yet. Try one pair of shoes, a top and bottom or a one-piece, plus optional layers.';
- result.scrollIntoView({block:'center'});return;
+const button=$('#autoMatch'),result=$('#autoResults'),complete=$('#completeMatch');
+if(body.preparing||button.disabled)return;
+const picks=picked(),ticket=++generation;
+const collection=[...items.filter(i=>!body.devicePieces.has(i.id)),...includedUploads()];
+function message(text){
+ result.textContent=text;
+ result.scrollIntoView({block:'nearest'});
 }
-let partial=!items.some(i=>i.category==='shoes')||!(items.some(isPreviewDress)||['top','bottom'].every(c=>items.some(i=>i.category===c)));
-result.innerHTML='<section class="autoResults"><h2>Suggested matches</h2>'+(partial?'<p class="muted">These looks use the pieces you have.</p>':'')+suggestions.map((r,n)=>'<article class="autoLook">'+compactLook(r,'<button class="secondary" data-auto="'+n+'">Use this match</button>')+'</article>').join('')+'</section>';
-dock.classList.remove('active');
-result.scrollIntoView({block:'start',behavior:motionReduced()?'auto':'smooth'});
-result.querySelectorAll('.autoLook').forEach((el,n)=>wireShare(el,suggestions[n]));
-wireLookButtons(result);
-result.querySelectorAll('[data-auto]').forEach(b=>b.onclick=()=>{
-let r=suggestions[Number(b.dataset.auto)],ids=new Set(r.list.map(i=>i.id));
+body.closePicker();
+body.querySelector('#checkResult').replaceChildren();
+if(collection.length<2){
+ message(!collection.length?'Choose two photos or add clothes to your closet to get suggestions.':'Add a different kind of piece to make a pair, like a top with jeans.');
+ return;
+}
+button.disabled=complete.disabled=true;
+button.textContent='Matching…';
+message('Looking for outfits…');
+try{
+ const {suggestions,alternatives}=await matchSelection(collection,picks);
+ if(ticket!==generation||!body.isConnected)return;
+ if(!suggestions.length){
+  const same=collection.every(i=>pieceSlot(i)===pieceSlot(collection[0]));
+  message(same?'These pieces all fill the same role. Check the categories or add a different kind of piece.':'Try a top and bottom or a one-piece with shoes. Check the categories on your photos.');
+  return;
+ }
+ const exact=suggestions.length===1&&picks.length===suggestions[0].list.length&&!alternatives;
+ const hint=alternatives?'We used similar pieces as alternatives, one per look.':exact?'Here’s how your selected pieces work together.':'';
+ result.innerHTML='<section class="autoResults"><h2>'+(exact?'Your match':'Suggested matches')+'</h2>'+(hint?'<p class="muted">'+hint+'</p>':'')+suggestions.map((r,n)=>'<article class="autoLook">'+compactLook(r)+'<button class="secondary" data-auto="'+n+'">Use this match</button></article>').join('')+'</section>';
+ dock.classList.remove('active');
+ result.scrollIntoView({block:'start',behavior:motionReduced()?'auto':'smooth'});
+ result.querySelectorAll('.autoLook').forEach((el,n)=>wireShare(el,suggestions[n]));
+ wireLookButtons(result);
+ result.querySelectorAll('[data-auto]').forEach(b=>b.onclick=()=>{
+ const r=suggestions[Number(b.dataset.auto)],ids=new Set(r.list.map(i=>i.id));
+ for(const row of body.querySelectorAll('.device-row')){
+  const included=ids.has(row.dataset.piece);
+  row.querySelector('.include-piece').checked=included;
+  if(included)body.excluded.delete(row.dataset.piece);else body.excluded.add(row.dataset.piece);
+ }
 if(r.list.some(i=>!body.devicePieces.has(i.id)&&!boxes.some(b=>b.value===i.id))){
  for(const item of r.list){
   if(body.devicePieces.has(item.id)||boxes.some(b=>b.value===item.id))continue;
@@ -330,11 +347,17 @@ if(r.list.some(i=>!body.devicePieces.has(i.id)&&!boxes.some(b=>b.value===i.id)))
  }
 }
 boxes.forEach(box=>box.checked=ids.has(box.value));update();$('#tryMatch').click();
-
-});
+ });
+}catch(error){
+ console.warn('Auto-match',error);
+ if(ticket===generation&&body.isConnected)message('Could not finish matching. Check the categories and tap Auto-match again.');
+}finally{
+ button.disabled=!!body.preparing;complete.disabled=!!body.preparing;button.textContent='Auto-match';
+}
 };
 boxes.forEach(b=>b.onchange=update);$('#clearMatch').onclick=()=>{boxes.forEach(b=>b.checked=false);clearDevice(true);if(body.isConnected)update()};
-$('#tryMatch').onclick=()=>{let list=[...selected(),...body.devicePieces.values()];if(list.length>=2){
+$('#tryMatch').onclick=()=>{const list=picked();if(list.length>=2&&!body.preparing){
+ generation++;body.querySelector('#autoResults').replaceChildren();
  try{
  const result=body.querySelector('#checkResult');
  const shoes=list.filter(i=>i.category==='shoes').length;
@@ -473,7 +496,7 @@ while(lo<hi){let mid=(lo+hi)>>>1;if(compareLooks(r,beam[mid])<0)hi=mid;else lo=m
 beam.splice(lo,0,r);if(beam.length>limit)beam.pop()
 }
 // Yield between stages so Auto-match can paint and remain responsive.
-function* searchLooks(collection,{completeOnly=false,accessories=true,limit=SEARCH_BEAM,pinned=[]}={}){
+function* searchLooks(collection,{completeOnly=false,accessories=true,limit=SEARCH_BEAM,pinned=[],includePinned=false}={}){
  const locked=new Map(),buckets=new Map(),result=[];
  for(const item of pinned){
   const slot=pieceSlot(item);
@@ -500,7 +523,7 @@ function* searchLooks(collection,{completeOnly=false,accessories=true,limit=SEAR
   const stages=[...required,...optional].map(get);
   const matches=yield* buildCandidates(stages,required.length,limit);
   for(const match of matches){
-   if(match.list.length>pinned.length)retainLook(result,match,limit);
+   if(match.list.length>=2&&(includePinned||match.list.length>pinned.length))retainLook(result,match,limit);
   }
  }
  return result;
@@ -527,9 +550,28 @@ beam=next;yield
 return beam
 }
 function runSearch(collection,options){let it=searchLooks(collection,options),step;do{step=it.next()}while(!step.done);return step.value}
-async function autoSuggestions(collection,pinned=[]){
+// Keep single choices fixed. Compare multiple choices for the same slot
+// within the existing bounded search. Dresses and separates need distinct bases.
+async function matchSelection(collection,picks){
+ const bySlot=new Map();
+ for(const item of picks){
+  const slot=pieceSlot(item);
+  if(!bySlot.has(slot))bySlot.set(slot,new Set());
+  bySlot.get(slot).add(item.id);
+ }
+ const options=collection.filter(i=>!bySlot.has(pieceSlot(i))||bySlot.get(pieceSlot(i)).has(i.id));
+ const pinned=picks.filter(i=>bySlot.get(pieceSlot(i)).size===1);
+ const mixed=bySlot.has('one-piece')&&(bySlot.has('top')||bySlot.has('bottom'));
+ const alternatives=mixed||pinned.length<picks.length;
+ if(!mixed)return {suggestions:await autoSuggestions(options,pinned,true),alternatives};
+ const dress=i=>!['top','bottom'].includes(pieceSlot(i)),separates=i=>!isPreviewDress(i);
+ const a=await autoSuggestions(options.filter(dress),pinned.filter(dress),true);
+ const b=await autoSuggestions(options.filter(separates),pinned.filter(separates),true);
+ return {suggestions:[...a,...b].sort(compareLooks).slice(0,3),alternatives};
+}
+async function autoSuggestions(collection,pinned=[],includePinned=false){
 if(collection.length<2)return [];
-let it=searchLooks(collection,{pinned}),step;
+let it=searchLooks(collection,{pinned,includePinned}),step;
 do{step=it.next();if(!step.done)await new Promise(resolve=>setTimeout(resolve,0))}while(!step.done);
 let candidates=step.value,chosen=[],used=new Set();
 while(chosen.length<3){
@@ -664,13 +706,42 @@ function suggestType(canvas){
  if(h>w*1.85)return 'Bottom';
  return 'Top';
 }
-function mountDevicePieces(body,update,selected,refresh){
+function mountDevicePieces(body,update,refresh){
  const panel=body.querySelector('.panel'),button=body.querySelector('#autoMatch');
  const temp=body.devicePieces=new Map();
- button.hidden=items.length<2;
- button.insertAdjacentHTML('beforebegin','<label class="button device-pick">Choose photos<input type="file" id="devicePhotos" accept="image/*" multiple></label><p class="muted">Check each suggested category and color. Tap a field to correct it.</p><p id="deviceStatus" role="status"></p><div id="deviceList"></div><button id="saveDevice" hidden>Save to Closet</button><button id="quickMatch" hidden disabled>Check match</button><div id="deviceResultSlot"></div>'+(items.length?'<h3>From your closet</h3>':''));
+ body.excluded=new Set();
+ panel.querySelector('#autoResults').insertAdjacentHTML('afterend','<label class="button device-pick">Choose photos<input type="file" id="devicePhotos" accept="image/*" multiple></label><p class="muted">Check each suggested category and color. Tap a field to correct it.</p><p id="deviceStatus" role="status"></p><div id="deviceList"></div><button id="saveDevice" hidden>Save to Closet</button><button id="quickMatch" hidden disabled>Check match</button><div id="deviceResultSlot"></div>'+(items.length?'<h3>From your closet</h3>':''));
  const input=panel.querySelector('#devicePhotos'),status=panel.querySelector('#deviceStatus'),list=panel.querySelector('#deviceList');
  const commit=panel.querySelector('#saveDevice'),quick=panel.querySelector('#quickMatch');
+ const aiOpen=panel.querySelector('#aiCutout'),aiFile=panel.querySelector('#aiPhoto'),complete=panel.querySelector('#completeMatch');
+ const picker=panel.querySelector('#aiPicker'),choices=panel.querySelector('#aiPieces');
+ body.closePicker=()=>{if(picker.hidden)return;picker.hidden=true;aiOpen.setAttribute('aria-expanded','false');choices.replaceChildren()};
+ aiOpen.onclick=()=>{
+  if(!picker.hidden){body.closePicker();return}
+  aiOpen.setAttribute('aria-expanded','true');picker.hidden=false;
+  const photos=[...temp.values(),...items.filter(i=>!temp.has(i.id))];
+  for(const item of photos){
+   const tile=document.createElement('button'),img=new Image();
+   tile.className='secondary';img.alt='';img.loading='lazy';img.src=refinedPhoto(item)||item.photo;
+   tile.setAttribute('aria-label','Refine '+colorName(item.color)+' '+(item.name||pieceType(item)));
+   tile.append(img,document.createTextNode(item.name||pieceType(item)));
+   tile.onclick=()=>{
+    body.closePicker();
+    const row=[...list.children].find(r=>r.dataset.piece===item.id);
+    if(row){row.querySelector('.refine-button').click();return}
+    reviewCutout(item,aiOpen,async choice=>{
+     const previous=item.aiCutout;
+     if(choice)item.aiCutout=choice;else delete item.aiCutout;
+     try{await save()}catch(error){if(previous)item.aiCutout=previous;else delete item.aiCutout;throw error}
+     const thumb=[...panel.querySelectorAll('[data-closet-piece]')].find(el=>el.dataset.closetPiece===item.id);
+     if(thumb)thumb.src=choice||await pieceCutout(item)||item.photo;
+     refreshResult();
+     note(choice?'AI cutout saved.':'Standard cutout restored.');
+    });
+   };
+   choices.append(tile);
+  }
+ };
  const hint=input.closest('label').nextElementSibling;
  panel.classList.add('picker-panel');
  function emptyState(){panel.classList.toggle('no-pieces',!items.length&&!temp.size)}
@@ -691,7 +762,8 @@ function mountDevicePieces(body,update,selected,refresh){
  }
  commit.onclick=async()=>{
   const batch=pending();if(!batch.length||body.preparing)return;
-  const controls=[input,commit,button,panel.querySelector('#clearMatch'),...list.querySelectorAll('button,select,input')];
+  body.closePicker();
+  const controls=[input,aiFile,aiOpen,complete,commit,button,panel.querySelector('#clearMatch'),...list.querySelectorAll('button,select,input')];
   controls.push(...body.querySelectorAll('.piece-colors input'));
   controls.forEach(c=>c.disabled=true);
   body.preparing=true;
@@ -705,7 +777,7 @@ function mountDevicePieces(body,update,selected,refresh){
     const n=items.findIndex(item=>item.id===i.id);
     if(n>=0)items[n]=i;
    }
-   notice();syncSave();button.hidden=items.length<2;body.querySelector('.emptyActions')?.remove();
+   notice();syncSave();body.querySelector('.emptyActions')?.remove();
   }catch{
    items=items.filter(i=>!ids.has(i.id));
    status.textContent='Could not save. Check device storage and try again.';
@@ -718,9 +790,11 @@ function mountDevicePieces(body,update,selected,refresh){
  const notice=()=>{const saved=[...temp.values()].filter(i=>!i.temporary).length;
  status.textContent=[saved?saved+' saved to Closet.':'',temp.size>saved?(temp.size-saved)+' temporary.':''].join(' ').trim()};
  
- input.onchange=async()=>{
-  const files=Array.from(input.files||[]);if(!files.length)return;
-  input.disabled=true;commit.disabled=true;body.preparing=true;
+ input.onchange=aiFile.onchange=async event=>{
+  const source=event.currentTarget,refine=source===aiFile;
+  const files=Array.from(source.files||[]);if(!files.length||body.preparing)return;
+  body.closePicker();
+  input.disabled=aiOpen.disabled=aiFile.disabled=complete.disabled=true;commit.disabled=true;body.preparing=true;
   panel.querySelector('#clearMatch').disabled=true;button.disabled=true;
   update();const added=[];
   try{
@@ -753,6 +827,11 @@ function mountDevicePieces(body,update,selected,refresh){
     const row=document.createElement('div');row.className='device-row';row.dataset.piece=i.id;
     row.innerHTML='<img alt="Selected garment"><div><label>Suggested category<select>'+typeOptions(name)+'</select></label><label>Color <input type="color" value="'+color+'"> <span>'+esc(colorName(color))+'</span></label><button class="secondary">Remove</button></div>';
     row.querySelector('img').src=cut||photo;
+    row.querySelector('button').insertAdjacentHTML('beforebegin','<label class="include-label"><input class="include-piece" type="checkbox" checked> Include in match</label>');
+    row.querySelector('.include-piece').onchange=e=>{
+     if(e.target.checked)body.excluded.delete(i.id);else body.excluded.add(i.id);
+     update();
+    };
     const changed=async()=>{
      row.querySelector('span').textContent=colorName(i.color);
      body.querySelector('#autoResults').replaceChildren();
@@ -761,7 +840,7 @@ function mountDevicePieces(body,update,selected,refresh){
     };
     row.querySelector('select').onchange=e=>{i.name=i.garmentType=e.target.value;i.category=typeCatalog.get(i.name).category;changed()};
     row.querySelector('input').onchange=e=>{i.color=e.target.value;changed()};
-    row.querySelector('button').textContent='Unselect';row.querySelector('button').onclick=()=>{temp.delete(i.id);cutoutCache.delete(photo);row.remove();syncSave();update();notice();if(!i.temporary)note('Removed from this match. Still saved in Closet.')};
+    row.querySelector('button').textContent='Unselect';row.querySelector('button').onclick=()=>{temp.delete(i.id);body.excluded.delete(i.id);cutoutCache.delete(photo);row.remove();syncSave();update();notice();if(!i.temporary)note('Removed from this match. Still saved in Closet.')};
     if(!cut)row.insertAdjacentHTML('beforeend','<small>Using the original photo. Check the color.</small>');
     addRefinement(row,i,async choice=>{
      const previous=i.aiCutout;
@@ -781,9 +860,12 @@ function mountDevicePieces(body,update,selected,refresh){
   if(errors)status.textContent+=' '+errors+' could not open. Try JPEG or PNG.';
 
   }finally{
-    input.value='';input.disabled=false;commit.disabled=false;syncSave();body.preparing=false;
+    source.value='';input.disabled=aiOpen.disabled=aiFile.disabled=complete.disabled=false;commit.disabled=false;syncSave();body.preparing=false;
     panel.querySelector('#clearMatch').disabled=false;button.disabled=false;
-    if(body.isConnected){update();if(items.length)body.querySelector('.emptyActions')?.remove()}
+    if(body.isConnected){
+     update();if(items.length)body.querySelector('.emptyActions')?.remove();
+     if(refine&&added.length)list.lastElementChild.querySelector('.refine-button').click();
+    }
   }
  };
  return (redraw)=>{for(const i of temp.values())cutoutCache.delete(i.photo);temp.clear();syncSave();list.replaceChildren();status.textContent='';if(redraw)refresh()};

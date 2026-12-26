@@ -12,7 +12,7 @@ function addRefinement(root,item,apply){
 async function reviewCutout(item,trigger,apply){
  const dialog=document.createElement('dialog');
  dialog.className='refine-dialog';dialog.setAttribute('aria-labelledby','refineTitle');
- dialog.innerHTML=`<div class="eyebrow">Photo tools · v52 preview</div><h2 id="refineTitle">Refine the edges</h2>
+ dialog.innerHTML=`<div class="eyebrow">AI cutout · v53 preview</div><h2 id="refineTitle">Refine the edges</h2>
  <p class="muted">Works on this device. First use loads about 16 MB. Your original photo and chosen color stay the same.</p>
  <div class="refine-pair"><figure><figcaption>Standard</figcaption><img alt="Standard cutout"></figure>
  <figure><figcaption>AI preview</figcaption><img alt="Refined cutout" hidden></figure></div>
@@ -55,6 +55,16 @@ async function reviewCutout(item,trigger,apply){
  }
  use.onclick=()=>choose(proposal);reset.onclick=()=>choose(null);
  if(proposal){present(proposal);return}
+ if(location.protocol==='file:'){
+  start.hidden=true;
+  status.textContent='AI cutout cannot start from a file on your device. Open the web app and select the photo there. This tab and its local closet will stay here.';
+  const link=document.createElement('a');
+  link.href='https://aliamin10.github.io/closet-pair-v2/#check';
+  link.target='_blank';link.rel='noopener noreferrer';
+  link.className='button';link.textContent='Open Closet Pair online';
+  start.before(link);
+  return;
+ }
  status.textContent='Optional. Check the result before applying it.';start.disabled=false;
  start.onclick=async()=>{
   start.disabled=true;status.textContent='Loading the cutout model…';
@@ -65,7 +75,7 @@ async function reviewCutout(item,trigger,apply){
    const bytes=ctx.getImageData(0,0,320,320).data;
    if(!current())return;
    worker=new Worker('./refine-worker.js?v=52');
-   const problem=()=>failed('AI unavailable. Connect once to load the model or try again.');
+   const problem=()=>failed(navigator.onLine?'The AI files could not load. Check your connection and retry.':'Connect once to finish downloading AI cutout.');
    const timeout=()=>failed('This took too long on your device.');
    timer=setTimeout(timeout,45000);
    worker.onerror=e=>{e.preventDefault();problem()};
@@ -75,7 +85,14 @@ async function reviewCutout(item,trigger,apply){
      clearTimeout(timer);timer=setTimeout(timeout,15000);
      status.textContent='Finding garment edges…';return;
     }
-    if(data.failed){console.warn('Cutout worker',data.reason);problem();return}
+    if(data.failed){
+     console.warn('Cutout worker',data.reason);
+     if(data.reason==='Empty mask')failed('No clear garment outline. Try a closer crop.');
+     else if(/memory|allocation/i.test(data.reason))failed('Your device ran low on memory. Close other tabs and retry.');
+     else if(/404|not found/i.test(data.reason))failed('AI files are missing from this version of Closet Pair.');
+     else problem();
+     return;
+    }
     stop();
     try{
      const src=await blendCutout(source,data.mask);
@@ -85,7 +102,7 @@ async function reviewCutout(item,trigger,apply){
     }catch{failed('Could not prepare the preview.')}
    };
    worker.postMessage(bytes,[bytes.buffer]);
-  }catch{failed('AI unavailable. Try a different photo.')}
+  }catch(error){failed(error.name==='SecurityError'?'This browser blocked the AI worker. Open Closet Pair over HTTPS.':'Could not start the AI preview. Reopen the app and try again.')}
  };
 }
 async function blendCutout(source,mask){

@@ -35,8 +35,10 @@ main.querySelector('h1').insertAdjacentHTML('afterend',`
   <dl>
    <dt>Check → Pick pieces</dt>
    <dd>Select two or more pieces from your closet or tap Choose photos. Check the suggested categories and colors, then tap Check match. Save the pieces to keep new photos. Add pattern and formality later in Closet → Edit.</dd>
-   <dt>Auto-match my closet</dt>
-   <dd>Tap Auto-match my closet for suggestions. Want to wear a particular piece? Select it and tap Complete this look.</dd>
+   <dt>AI cutout</dt>
+   <dd>Choose one piece from your phone or closet. Tap Run on device, then compare the edges. You can keep the standard photo or use the AI cutout. Save new pieces to keep them.</dd>
+   <dt>Auto-match</dt>
+   <dd>Tap Auto-match for suggestions from your closet. Select a favorite or upload pieces first to match around them. Two tops count as alternatives. Use this match selects the suggested pieces.</dd>
    <dt>Check a photo</dt>
    <dd>Crop around one person. Review the highlighted clothes, correct any colors and confirm the selection to see a score out of 100 and a styling tip.</dd>
    <dt>Copy this look</dt>
