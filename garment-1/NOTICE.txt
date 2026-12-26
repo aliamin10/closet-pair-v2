@@ -1,0 +1,9 @@
+TinyCLIP ViT-8M/16 Text-3M, YFCC15M. Microsoft Cream / TinyCLIP contributors.
+https://github.com/microsoft/Cream/tree/main/TinyCLIP
+https://huggingface.co/wkcn/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M
+ONNX Community conversion under MIT. See LICENSE.txt.
+https://huggingface.co/onnx-community/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M-ONNX/tree/9463a9c508a344c837ffefe9d724f3827bf2dc79
+Source onnx/model_quantized.onnx. The pixel_values to image_embeds
+subgraph is extracted in image.onnx. garment-labels.js contains the
+normalized prompt vectors generated from the matching text subgraph.
+The deployed app uses local inference only. No photo data is part of these files.
