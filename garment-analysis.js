@@ -49,7 +49,7 @@ const GarmentAnalysis=(()=>{
     const ctx=thumb.getContext('2d',{willReadFrequently:true});
     ctx.drawImage(canvas,0,0,320,320);
     const pixels=ctx.getImageData(0,0,320,320).data;
-    worker ||= new Worker('./garment-worker.js?v=59');
+    worker ||= new Worker('./garment-worker.js?v=61');
     worker.onerror=e=>{e.preventDefault();fallback()};
     worker.onmessageerror=fallback;
     worker.onmessage=({data})=>{
@@ -79,7 +79,9 @@ const GarmentAnalysis=(()=>{
   if(!palette.length&&!item.colorMethod)return;
   const header=document.createElement('p');
   header.className='read-heading';
-  header.textContent=!palette.length?'No clear outline. Check the color below.':item.colorMethod==='ai'?'AI · Fabric colors':'Standard colors';
+  const uncertain=palette.length&&palette[0].percent<55;
+  header.textContent=!palette.length?'Color unclear. Tap the fabric to set it.':
+    uncertain?'Several colors. Choose the main one.':item.colorMethod==='ai'?'AI · Fabric colors':'Standard colors';
   panel.append(header);
   if(!palette.length)return;
   const bar=document.createElement('div');bar.className='palette-bar';bar.setAttribute('aria-hidden','true');
@@ -99,7 +101,9 @@ const GarmentAnalysis=(()=>{
    button.onclick=()=>onPick(color);panel.append(button);
   }
   const label=document.createElement('small');
-  label.textContent='Approximate shares. Tap a color to use it for matching.';
+  label.textContent=palette.some(p=>p.color===item.color)?
+    'Estimated shares. Tap a swatch or the fabric in the photo to choose the matching color.':
+    'Using your color · '+colorName(item.color)+'. Tap a swatch to switch back.';
   panel.append(label);
  }
  function mountEditor(item,review){

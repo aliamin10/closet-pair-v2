@@ -190,12 +190,6 @@ function suggestPhotoColors(list,weights=null) {
   const colors=list.map(i=>i.color),base=evaluateLook(list,{photo:true,weights}).points;
   const light=c=>{const [r,g,b]=rgb(c);return (.2126*r+.7152*g+.0722*b)/255};
   const difference=(a,b)=>Math.hypot(...rgb(a).map((v,n)=>v-rgb(b)[n]));
-  const shadeName=c=>{
-    const close=palette.filter(([,hex])=>family(hex)===family(c)&&
-      (family(c)==='neutral'||distance(hsv(c)[0],hsv(hex)[0])<30))
-      .map(([name,hex])=>({name,d:difference(c,hex)})).sort((a,b)=>a.d-b.d)[0];
-    return close&&close.d<45?close.name:colorName(c);
-  };
   const bright=c=>{const [,s,v]=hsv(c);return family(c)!=='neutral'&&s>.65&&v>.7};
   const conflict=new Set();
   for(let a=0;a<colors.length;a++)for(let b=a+1;b<colors.length;b++){
@@ -223,7 +217,7 @@ function suggestPhotoColors(list,weights=null) {
       const fit=rest.reduce((sum,c)=>sum+harmony(c,color),0)/Math.max(1,rest.length);
       const reason=tooBright&&bright(colors[i])?'reduce the bright colors':'soften the color clash';
       options.push({color,gain,source:i,rank:gain*3+fit*4,
-        text:'Try '+name+' in place of the '+shadeName(colors[i])+' to '+reason+'.'});
+        text:'Try '+name+' in place of the '+colorName(colors[i])+' to '+reason+'.'});
     }
   }
   options.sort((a,b)=>b.rank-a.rank);
@@ -235,7 +229,7 @@ function suggestPhotoColors(list,weights=null) {
       const fit=colors.reduce((sum,c)=>sum+harmony(c,color),0)/colors.length;
       const contrast=Math.abs(light(color)-light(anchor));
       options.push({color,gain:0,source:-1,rank:fit*5+Math.min(contrast,.5)*3,
-        text:'Try '+name+' as a small accent with your '+shadeName(anchor)+' tones.'});
+        text:'Try '+name+' as a small accent with your '+colorName(anchor)+' tones.'});
     }
     options.sort((a,b)=>b.rank-a.rank);
   }

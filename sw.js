@@ -1,7 +1,7 @@
 const PREFIX='closet-pair-'+self.registration.scope+'-';
-const CACHE=PREFIX+'v60';
+const CACHE=PREFIX+'v61';
 const VISION=PREFIX+'vision-0.10.21-multiclass-1';
-const FILES=['./','./index.html','./style.css?v=60','./look-analysis.js?v=56','./garment-fields.js?v=59','./garment-labels.js?v=55','./garment-category.js?v=59','./garment-tags.js?v=59','./garment-analysis.js?v=59','./garment-worker.js?v=59','./recommendations.js?v=57','./collection.js?v=58','./release.js?v=60','./app.js?v=60','./cut-worker.js?v=51','./mannequin.js?v=52','./refine.js?v=58','./refine-worker.js?v=54','./copy-look.js?v=51','./studio.js?v=37','./features.js?v=56','./motion.js?v=37','./onboarding.js?v=60','./share.js?v=51','./shop.js?v=48','./color-utils.js?v=37','./photo-crop.js?v=37','./photo-palette.js?v=37.1','./outfit-insights.js?v=49','./photo-detection.js?v=48','./vision-worker.js?v=37','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const FILES=['./','./index.html','./style.css?v=61','./look-analysis.js?v=61','./garment-fields.js?v=59','./garment-labels.js?v=55','./garment-category.js?v=59','./garment-tags.js?v=59','./garment-analysis.js?v=61','./garment-worker.js?v=61','./recommendations.js?v=57','./collection.js?v=58','./release.js?v=60','./app.js?v=61','./cut-worker.js?v=51','./mannequin.js?v=52','./refine.js?v=58','./refine-worker.js?v=54','./copy-look.js?v=61','./studio.js?v=37','./features.js?v=56','./motion.js?v=37','./onboarding.js?v=60','./share.js?v=51','./shop.js?v=48','./color-utils.js?v=61','./photo-crop.js?v=37','./photo-palette.js?v=61','./outfit-insights.js?v=49','./photo-detection.js?v=61','./vision-worker.js?v=37','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 const REFINE=PREFIX+'refine-1';
 const REFINE_URL=new URL('./vendor/refine-1/',self.registration.scope).href;
 const TAGS=PREFIX+'garment-1';

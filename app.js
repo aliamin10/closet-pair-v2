@@ -64,25 +64,68 @@ function rgb(hex){return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16))}
 function hsv(hex){let [r,g,b]=rgb(hex).map(x=>x/255),max=Math.max(r,g,b),min=Math.min(r,g,b),d=max-min,h=d===0?0:max===r?((g-b)/d)%6:max===g?(b-r)/d+2:(r-g)/d+4;return [(h*60+360)%360,max?d/max:0,max]}
 function isWarmNeutral(h,s,v){return h>=20&&h<=70&&s>=.12&&s<=.45&&v>.55}
 function family(hex){
-  let [h,s,v]=hsv(hex),[r,g,b]=rgb(hex),hi=Math.max(r,g,b),chroma=hi-Math.min(r,g,b);
-  // Dark dyed fabric can retain meaningful hue even below 16% brightness.
-  // Perceived color strength (Lab) keeps muted dark fabric from reading as charcoal.
-  // Dark greens need less of it than dark blues or browns, which grays often drift toward.
-  const lab=colorLab(r,g,b),strength=Math.hypot(lab[1],lab[2]);
-  const darkChroma=(v<.22&&hi>=20&&chroma>=6&&s>=.16)||lab[0]<42&&hi>=20&&s>=.1&&strength>=(h>=75&&h<195?3.8:8);
-  if(v<.46&&hi>=19&&chroma>=5&&s>=.10&&g-r>=5&&g-b>=3&&strength>=3)return 'green';
-  if((v<.16&&!darkChroma)||s<.12||isWarmNeutral(h,s,v)||(s<.18&&!darkChroma&&!(h>=20&&h<=70)))return 'neutral';
-  return h<18||h>=345?'red':h<48?'orange':h<70?'yellow':h<165?'green':h<200?'teal':h<255?'blue':h<290?'purple':'pink';
+  const [h,s,v]=hsv(hex),[r,g,b]=rgb(hex),hi=Math.max(r,g,b),spread=hi-Math.min(r,g,b);
+  if(hi<18||spread<5||isWarmNeutral(h,s,v))return 'neutral';
+  const [l,a,z]=colorLab(r,g,b),strength=Math.hypot(a,z);
+  // Small channel differences in shadows can be camera noise. Require
+  // a measurable tint before naming a near-neutral fabric.
+  if(h>=82&&h<165&&g-r>=4&&g-b>=2&&a<=-2.7&&
+     ((l<42&&s>=.065)||(s>=.09&&strength>=6)))return 'green';
+  if(h>=198&&h<246&&b-r>=9&&z<=-5.5&&s>=.10)return 'blue';
+  if(h>=165&&h<198&&s>=.11&&a<-5&&strength>=6)return 'teal';
+  // Weak red and violet casts are common on dark neutrals under indoor light.
+  if(l<32&&(h>=255||h<12)&&strength<8&&s<.27)return 'neutral';
+  if(h>=20&&h<=70&&v<=.55&&s<.18)return 'neutral';
+  const darkDye=hi>=20&&spread>=6&&s>=.16&&strength>=5;
+  if((v<.16&&!darkDye)||s<.12||(s<.18&&!darkDye&&!(h>=20&&h<=70)))return 'neutral';
+  if((h>=315&&h<353&&v>=.6)||(v>.72&&s<.48&&(h>=345||h<9)))return 'pink';
+  if(h>=12&&h<48&&v<.63)return 'orange';
+  if(h>=50&&h<70&&v<.60)return 'green';
+  return h<18||h>=345?'red':h<48?'orange':h<70?'yellow':h<165?'green':h<198?'teal':h<255?'blue':h<315?'purple':'pink';
 }
+// Use the same vocabulary for a measured color wherever it appears.
 function colorName(hex){
-  let [h,s,v]=hsv(hex),f=family(hex);
-  if(isWarmNeutral(h,s,v)){if(v>=.9)return 'cream';if(h>=48)return 'khaki';return v>=.79?'beige':'tan'}
+  const [h,s,v]=hsv(hex),f=family(hex);
+  if(isWarmNeutral(h,s,v)){
+    if(v>=.90)return s>.31&&h<40?'peach':'cream';
+    if(h>=48)return 'khaki';
+    return v>=.79?'beige':'tan';
+  }
+  if(f==='neutral'){
+    if(v<.15)return 'black';
+    if(h>=20&&h<=70&&v>=.38&&s>=.12)return 'warm gray';
+    if(v<.29)return 'charcoal';
+    if(v>.94&&s<.035)return 'white';
+    if(v>.88)return 'off white';
+    return v>.63?'light gray':'gray';
+  }
   if(h>=325&&h<358&&v<.6&&s>.28)return 'burgundy';
-  if(f==='green'&&h>=95&&v<.44)return v<.23?'dark green':'forest green';
-  if(f==='neutral')return v<.125?'black':v<.29?'charcoal':v>.88?'off white':v>.6?'light gray':'gray';
-  if(f==='blue'&&v<.55)return 'navy blue';
-  if((f==='green'||f==='yellow'&&h>=50&&v<.58)&&h<95)return v<.5?'dark olive green':'olive green';
-  if(f==='orange'&&v<.62)return 'brown';
+  if(f==='green'){
+    if(h<90&&s>.65&&v>.64)return 'lime green';
+    if(h<95&&v<.78)return v<.4?'dark olive green':'olive green';
+    if(h<90&&s>.6)return 'lime green';
+    if(v<.26||v<.31&&s<.23)return 'dark green';
+    if(v<.46)return 'forest green';
+    if(s<.38)return v>.74?'mint green':'sage green';
+    if(h>=143&&s>.62&&v<.76)return 'emerald green';
+  }
+  if(f==='teal')return s<.20?'blue gray':v>.68?'turquoise':'teal';
+  if(f==='blue'){
+    if((v<.45&&s>=.20)||(v<.55&&s>=.35))return 'navy blue';
+    if(s<.2)return 'blue gray';
+    if(v>.74&&s<.53)return 'sky blue';
+    if(v<.73&&s<.6)return 'denim blue';
+  }
+  if(f==='purple'&&s<.48&&v>.64)return 'lavender';
+  if(f==='purple'&&v<.5&&s<.6)return 'plum';
+  if(f==='orange'){
+    if(h>=37&&s>.5&&v<.80)return 'mustard';
+    if(v<.63)return 'brown';
+    if(h<25&&v<.79&&s>.5)return 'rust';
+    if(h>=25&&h<40&&s<=.57&&v<.86)return 'camel';
+  }
+  if(f==='pink')return v<.5?'plum':v<.72&&s<.50?'dusty rose':'pink';
+  if(f==='yellow'&&v<.78)return 'mustard';
   return (v<.5?'dark ':s<.4?'muted ':'')+f;
 }
 function samplePhoto(cat,hex,pattern){return CollectionArt.sample(cat,hex,pattern)}
@@ -222,12 +265,21 @@ function detect(c){
   return samplePalette(d,c.width,c.height,{bounds:[.2,.2,.8,.8],limit:1,step:2,preferChroma:true})[0]||null;
 }
 function pickPhotoColor(img,clientX,clientY){
-  let rect=img.getBoundingClientRect();if(!img.complete||!img.naturalWidth||!rect.width||!rect.height)return null;
-  let x=Math.max(0,Math.min(img.naturalWidth-1,Math.floor((clientX-rect.left)*img.naturalWidth/rect.width)));
-  let y=Math.max(0,Math.min(img.naturalHeight-1,Math.floor((clientY-rect.top)*img.naturalHeight/rect.height)));
-  let c=document.createElement('canvas');c.width=c.height=9;let ctx=c.getContext('2d');
-  ctx.drawImage(img,x-4,y-4,9,9,0,0,9,9);
-  return samplePalette(ctx.getImageData(0,0,9,9).data,9,9,{limit:1,step:1,preferChroma:true})[0]||null;
+  const rect=img.getBoundingClientRect(),style=getComputedStyle(img);
+  if(!img.complete||!img.naturalWidth||!rect.width||!rect.height)return null;
+  // Both Add and Pick pieces center the image with object-fit: contain.
+  // Ignore padding and letterboxing, especially on tall product photos.
+  const inset=side=>parseFloat(style['padding'+side])+parseFloat(style['border'+side+'Width']);
+  const w=rect.width-inset('Left')-inset('Right'),h=rect.height-inset('Top')-inset('Bottom');
+  const scale=Math.min(w/img.naturalWidth,h/img.naturalHeight);
+  if(!(scale>0))return null;
+  const x=Math.floor((clientX-rect.left-inset('Left')-w/2)/scale+img.naturalWidth/2);
+  const y=Math.floor((clientY-rect.top-inset('Top')-h/2)/scale+img.naturalHeight/2);
+  if(x<0||y<0||x>=img.naturalWidth||y>=img.naturalHeight)return null;
+  const c=document.createElement('canvas');c.width=c.height=9;
+  const ctx=c.getContext('2d');
+  ctx.drawImage(img,4-x,4-y);
+  return fabricSpot(ctx.getImageData(0,0,9,9).data);
 }
 
 function wardrobe(){
@@ -423,11 +475,12 @@ else if(checkMode==='copy'){mountCopyLook(body)}
 else{mountPhotoCheck(body)}
 if(!items.length)body.insertAdjacentHTML('beforeend','<div class="actions emptyActions"><p>Build your closet</p><button class="secondary" onclick="startAdd()">Add an item</button><button class="secondary" onclick="loadSamples()">Try sample clothes</button></div>')
 }
-// Dominant color in a small square around the tapped spot.
+// Sample the original canvas, never an overlay or a selection marker.
 function spotColor(canvas,x,y){
-  const left=Math.max(0,Math.min(canvas.width-9,x-4)),top=Math.max(0,Math.min(canvas.height-9,y-4));
-  const d=canvas.getContext('2d').getImageData(left,top,9,9).data;
-  return samplePalette(d,9,9,{limit:1,step:1,preferChroma:true})[0]||null;
+  if(!canvas.width||!canvas.height)return null;
+  x=Math.max(0,Math.min(canvas.width-1,Math.floor(x)));
+  y=Math.max(0,Math.min(canvas.height-1,Math.floor(y)));
+  return fabricSpot(canvas.getContext('2d').getImageData(x-4,y-4,9,9).data);
 }
 
 const marks={
@@ -955,7 +1008,7 @@ function mountDevicePieces(body,update,refresh){
     color=i.color;
     temp.set(i.id,i);added.push(i);
     const row=document.createElement('div');row.className='device-row';row.dataset.piece=i.id;
-    row.innerHTML='<img alt="Selected garment"><div><label>Category<select>'+typeOptions(i.garmentType)+'</select></label><label>Color <input type="color" value="'+color+'"> <span>'+esc(colorName(color))+'</span></label><button class="secondary remove-piece">Remove</button></div>';
+    row.innerHTML='<img alt="Selected garment"><div><label>Category<select>'+typeOptions(i.garmentType)+'</select></label><label class="device-color">Color<br><input type="color" value="'+color+'"> <span>'+esc(colorName(color))+'</span></label><button class="secondary remove-piece">Remove</button></div>';
     row.querySelector('img').src=cut||photo;
     row.querySelector('button').insertAdjacentHTML('beforebegin','<label class="include-label"><input class="include-piece" type="checkbox" checked> Include in match</label>');
     row.querySelector('.include-piece').onchange=e=>{
@@ -978,7 +1031,17 @@ function mountDevicePieces(body,update,refresh){
     };
     GarmentFields.device(row,i,analysis.tags,changed,analysis.method);
     row.querySelector('select').onchange=e=>{i.name=i.garmentType=e.target.value;i.category=typeCatalog.get(i.name).category;changed()};
-    row.querySelector('input').onchange=e=>{i.color=e.target.value;changed()};
+    const colorInput=row.querySelector('input[type=color]'),thumb=row.querySelector('img');
+    colorInput.onchange=e=>{i.color=e.target.value;changed()};
+    thumb.alt='Tap the fabric to set the matching color';
+    thumb.onclick=e=>{
+     if(body.preparing||colorInput.disabled)return;
+     const color=pickPhotoColor(thumb,e.clientX,e.clientY);
+     if(!color){note('Tap inside the garment, away from the edges.');return}
+     colorInput.value=color;
+     colorInput.dispatchEvent(new Event('change'));
+     note('Selected '+colorName(color));
+    };
     const remove=row.querySelector('.remove-piece');
     remove.textContent='Remove from check';remove.onclick=()=>{temp.delete(i.id);body.excluded.delete(i.id);cutoutCache.delete(photo);row.remove();syncSave();update();notice();if(!i.temporary)note('Removed from this match. Still saved in Closet.')};
     if(!cut)row.insertAdjacentHTML('beforeend','<small>Using the original photo. Check the color.</small>');

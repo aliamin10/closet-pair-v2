@@ -20,10 +20,10 @@ function extractPhotoPalette(pixels,mask,maxColors=8) {
   while(centers.length<maxColors){
     let best=null,rank=0;
     for(const p of points){
-      if(p.n<Math.max(3,total*.003))continue;
+      if(p.n<Math.max(3,total*.0008))continue;
       const d=Math.min(...centers.map(c=>photoLabDistance(c,p.lab)));
       const value=d*d*Math.sqrt(p.n);
-      if((d>=11||d>=5&&centers.every(c=>Math.hypot(c[1],c[2])<3)!==(Math.hypot(p.lab[1],p.lab[2])<3))&&value>rank){rank=value;best=p}
+      if((d>=11||d>=5&&centers.every(c=>distinctFabric(c,p.lab)||photoLabDistance(c,p.lab)>=11))&&value>rank){rank=value;best=p}
     }
     if(!best)break;centers.push(best.lab.slice());
   }
@@ -48,6 +48,7 @@ function extractPhotoPalette(pixels,mask,maxColors=8) {
     const close=merged.find(m=>{
       const a=hexOf(m.rgb),b=hexOf(g.rgb),f=family(a),k=family(b);
       const d=photoLabDistance(m.lab,g.lab);
+      if(distinctFabric(m.lab,g.lab))return false;
       if(f!==k&&[f,k].includes('neutral'))return d<4;
       return d<11||(f===k&&f!=='neutral'&&distance(hsv(a)[0],hsv(b)[0])<12&&d<17);
     });
@@ -60,31 +61,7 @@ function extractPhotoPalette(pixels,mask,maxColors=8) {
   const sum=kept.reduce((s,g)=>s+g.n,0);
   return kept.slice(0,maxColors).map(g=>({color:hexOf(g.rgb),weight:g.n/sum}));
 }
-// A small named reference set makes photo labels more descriptive.
-const PHOTO_COLOR_NAMES=[
-  ['dark blue','#143b83'],['khaki','#bcb484'],['ivory','#eee9d7'],['cream','#f4e8cc'],['beige','#d8c3a5'],['camel','#b58c59'],
-  ['tan','#c3a783'],['brown','#70452f'],['chocolate brown','#493024'],['rust','#aa5837'],
-  ['terracotta','#bf735b'],['mustard','#b18b34'],['gold','#d4a63e'],['yellow','#e5c238'],
-  ['olive green','#727a45'],['sage green','#8a9b7e'],['forest green','#28523a'],
-  ['dark green','#14251a'],['emerald green','#16835a'],['mint green','#9bc8ac'],
-  ['teal','#267a78'],['turquoise','#42aeb4'],['sky blue','#83b4d5'],['denim blue','#567ca2'],
-  ['navy blue','#243a5e'],['cobalt blue','#3259ad'],['lavender','#a697c9'],
-  ['plum','#68436c'],['burgundy','#742d43'],['dusty rose','#bf8191'],['pink','#e59cb8'],
-  ['red','#c53d3b'],['charcoal','#343434'],['gray','#777777'],['light gray','#c8c9c7'],
-  ['black','#171717'],['white','#f8f8f4'],['off-white','#f2eee3']
-];
-function describePhotoColor(hex) {
-  if(colorName(hex)==='tan'||colorName(hex)==='khaki')return colorName(hex);
-  if(family(hex)==='green'&&hsv(hex)[2]<.23)return colorName(hex);
-  const lab=colorLab(...rgb(hex));let best=null,dist=Infinity;
-  for(const [name,c] of PHOTO_COLOR_NAMES){
-    const cl=colorLab(...rgb(c));
-    if(family(c)!==family(hex)&&!(family(c)==='neutral'&&family(hex)==='neutral'))continue;
-    const d=photoLabDistance(lab,cl);
-    if(d<dist){dist=d;best=name}
-  }
-  return dist<22?best:colorName(hex);
-}
+function describePhotoColor(hex){return colorName(hex)}
 
 // Distinguish two sampled shades that share the same nearest color name.
 function describePhotoPalette(colors) {

@@ -121,7 +121,7 @@ function mountPhotoCheck(body) {
           mode='auto';setColors(mask);
           statusText(!colors.length?'No usable clothing colors found. Fix selection to pick them.':
             main.multiple||split?'Main person estimated. Check the highlight and adjust the crop if it includes someone else.':
-            'Review the highlighted clothing. Adjust the crop if another person is included.');
+            'Check the clothing in full color. Dimmed areas are ignored.');
           if(!colors.length)mode='manual';paint();
         }catch(_){fallback('The clothing selection could not be read.')}
       };
@@ -147,13 +147,7 @@ function mountPhotoCheck(body) {
     if(!hasPhoto)return;
     canvas.classList.toggle('selecting-person',mode==='person');
     ctx.drawImage(base,0,0);
-    if(mask&&mode!=='manual'){
-      const image=ctx.getImageData(0,0,canvas.width,canvas.height),d=image.data;
-      for(let p=0;p<mask.length;p++)if(mask[p]){
-        const i=p*4;d[i]=d[i]*.70+255*.30;d[i+1]=d[i+1]*.70+189*.30;d[i+2]=d[i+2]*.70+75*.30;
-      }
-      ctx.putImageData(image,0,0);
-    }
+    if(mask&&mode!=='manual')highlightClothes(ctx,mask);
     if(mode==='manual')for(const p of spots){
       ctx.beginPath();ctx.arc(p.x,p.y,11,0,7);ctx.lineWidth=5;ctx.strokeStyle='#111';ctx.stroke();
       ctx.lineWidth=2;ctx.strokeStyle='#fff';ctx.stroke();
@@ -179,7 +173,7 @@ function mountPhotoCheck(body) {
     if(!mask)return;
     const selected=maskInRect(fullMask||mask,base.width,base.height,r);
     if(maskCoverage(selected)<.005){statusText('That area has too little clothing. Try a larger selection.');return}
-    mask=selected;mode='auto';confirm.checked=false;setColors(mask);statusText('Highlighted areas are used for the color check.');paint();
+    mask=selected;mode='auto';confirm.checked=false;setColors(mask);statusText('Only clothing in full color is used. Dimmed areas are ignored.');paint();
   }
   function point(e){const r=canvas.getBoundingClientRect();return {x:Math.max(0,Math.min(canvas.width-1,(e.clientX-r.left)*canvas.width/r.width)),y:Math.max(0,Math.min(canvas.height-1,(e.clientY-r.top)*canvas.height/r.height))}}
   function openCrop(){
@@ -266,7 +260,13 @@ function mountPhotoCheck(body) {
     if(mode==='auto'&&!confirm.checked)return;
     const entries=mode==='auto'?paletteEntries.filter(e=>e.enabled):null;
     const picked=entries?entries.map(e=>e.color):spots.map(p=>p.color), unique=[];
-    for(const c of picked)if(unique.every(v=>photoLabDistance(colorLab(...rgb(v)),colorLab(...rgb(c)))>=10))unique.push(c);
+    for(const c of picked){
+      const lab=colorLab(...rgb(c));
+      if(unique.every(v=>{
+        const other=colorLab(...rgb(v));
+        return distinctFabric(other,lab)||photoLabDistance(other,lab)>=10;
+      }))unique.push(c);
+    }
     if(!unique.length||(mode==='manual'&&spots.length<2))return;
     const selected=unique.map((color,n)=>({id:'photo-'+n,color}));
     const pixels=mode==='auto'&&mask?base.getContext('2d').getImageData(0,0,base.width,base.height):null;

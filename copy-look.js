@@ -36,11 +36,7 @@ function mountCopyLook(body){
   function paint(){
     if(!base.width)return;
     ctx.drawImage(base,0,0);
-    if(mask){
-      const im=ctx.getImageData(0,0,canvas.width,canvas.height),d=im.data;
-      for(let p=0;p<mask.length;p++)if(mask[p]){const k=p*4;d[k]=d[k]*.75+255*.25;d[k+1]=d[k+1]*.75+189*.25;d[k+2]=d[k+2]*.75+75*.25}
-      ctx.putImageData(im,0,0);
-    }
+    if(mask)highlightClothes(ctx,mask);
   }
   function manual(message){stop();mask=null;paint();reviewed=false;confirm.checked=false;find.disabled=true;manualMode=true;manualNeeded=new Set(one()?[upper]:[upper,lower]);status.textContent=message+' Use the color controls or tap each region to correct it.'}
   function crop(){

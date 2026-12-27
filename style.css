@@ -691,3 +691,6 @@ main #itemName{width:100%}
 .preferences .actions:has(#export){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .preferences .actions:has(#export)>*{font-size:14px;min-height:48px;padding:12px 6px;margin:0}
 .contrast .readiness dl{border-color:var(--ink)}
+
+#deviceList .device-row>img,#preview{cursor:crosshair}
+#deviceList .device-color span{display:inline-block;max-width:calc(100% - 52px);vertical-align:middle;line-height:1.25}
