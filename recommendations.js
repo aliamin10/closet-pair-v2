@@ -129,7 +129,7 @@ function createRecommendations(){
  }
  function rank(r){
   const list=r.list.map(describe);
-  let favorite=null,duo=null,history=0,repeat=0,echo='',clash=0,style=0;
+  let favorite=null,duo=null,history=0,repeat=0,echo='',accentPair='',clash=0,style=0;
   for(let j=0;j<list.length;j++){
    const a=list[j];
    const value=affinity(a);
@@ -138,7 +138,7 @@ function createRecommendations(){
    for(let k=0;k<j;k++){
     const b=list[k],p=comparePair(a,b);
     if(p.value&&(!duo||p.value>duo.value))duo={...p,a,b};
-    if(p.repeat>repeat){repeat=p.repeat;echo=p.echo}
+    if(p.repeat>repeat){repeat=p.repeat;echo=p.echo;accentPair=a.type.toLowerCase()+' and '+b.type.toLowerCase()}
     clash=Math.max(clash,p.clash);style+=p.style;
    }
   }
@@ -153,8 +153,8 @@ function createRecommendations(){
   if(disliked)r.pickReason='You disliked this combination, so it ranks lower.';
   else if(similar)r.pickReason='This shares the main pieces of a look you disliked.';
   else if(personal>0)r.pickReason=learnedReason(favorite,duo);
-  else if(repeat>0&&details>0)r.pickReason='The '+echo+' accent picks up a color in another piece.';
-  else if(style>0&&details>0)r.pickReason='The style tags work well together.';
+  else if(repeat>0&&details>0)r.pickReason='The '+accentPair+' share a '+echo+' tone.';
+  else if(style>0&&details>0)r.pickReason='The '+list.find(a=>['sporty','streetwear'].includes(a.style)).style+' pieces work together.';
   else if(preferredForm!=='any'&&r.list.every(i=>i.formalityKnown!==false&&i.formality===preferredForm))
    r.pickReason='Matches your '+preferredForm+' preference.';
   r.personalized=personal>0;

@@ -1,5 +1,5 @@
 'use strict';
-importScripts('./garment-labels.js?v=55');
+importScripts('./garment-labels.js?v=55','./garment-category.js?v=57');
 // Compare each image embedding with the local text vectors. These are
 // similarities, not probabilities. A narrow lead is flagged in the editor.
 let visionSession;
@@ -56,6 +56,57 @@ function imageTensor(pixels,mask,box,width,height){
  }
  return new self.ort.Tensor('float32',values,[1,3,side,side]);
 }
+// The independent full-frame pass retains sleeve lengths and hems that
+// may be missing from the cutout. Use it only for supported category groups.
+// These scores are relative evidence and are never presented as probabilities.
+const families={
+ dress:['Dress','Gown','Jumpsuit'],hat:['Hat'],
+ longsleeve:['Sweater','Sweatshirt','Hoodie','Blouse','Shirt','T-shirt'],
+ outwear:['Jacket','Coat','Blazer','Puffer','Cardigan','Vest'],
+ pants:['Trousers','Jeans','Joggers','Leggings'],shirt:['Shirt','Blouse','Polo'],
+ shoes:['Sneakers','Boots','Heels','Sandals','Loafers','Flats'],
+ shorts:['Shorts'],skirt:['Skirt'],'t-shirt':['T-shirt','Tank top','Polo']
+};
+const categoryRows=Object.entries(garmentCategoryWeights).map(([key,[scale,bias,bytes]])=>({
+ key,scale,bias,weights:new Int8Array(Uint8Array.from(atob(bytes),v=>v.charCodeAt(0)).buffer)
+}));
+async function frameCategory(pixels){
+ const side=224,n=side*side,values=new Float32Array(3*n);
+ const mean=[.48145466,.4578275,.40821073],std=[.26862954,.26130258,.27577711];
+ for(let y=0;y<side;y++)for(let x=0;x<side;x++){
+  const p=4*(Math.floor((y+.5)*SIDE/side)*SIDE+Math.floor((x+.5)*SIDE/side));
+  for(let c=0;c<3;c++){
+   const byte=pixels[p+3]<128?244:pixels[p+c];
+   values[c*n+y*side+x]=(byte/255-mean[c])/std[c];
+  }
+ }
+ let input,outputs;
+ try{
+  input=new self.ort.Tensor('float32',values,[1,3,side,side]);
+  outputs=await visionSession.run({pixel_values:input});
+  const features=outputs.image_embeds.data;
+  const ranking=categoryRows.map(({key,scale,bias,weights})=>{
+   let dot=0;
+   for(let i=0;i<512;i++)dot+=weights[i]*features[i];
+   return {key,value:bias+scale*dot};
+  }).sort((a,b)=>b.value-a.value);
+  const [best,next]=ranking;
+  return {group:best.key,score:best.value,lead:best.value-next.value};
+ }finally{
+  input?.dispose();if(outputs)for(const t of Object.values(outputs))t.dispose();
+ }
+}
+function chooseType(types,frame,tee){
+ const initial=types[0];
+ if(!frame||tee&&initial.label==='T-shirt')return initial;
+ const known=Object.values(families).some(labels=>labels.includes(initial.label));
+ // A bag, belt or jewelry item is outside the extra classifier's training set.
+ if(!known&&frame.score<.48)return initial;
+ if(frame.score<.22||frame.lead<.02)return initial;
+ const pick=types.find(t=>families[frame.group].includes(t.label));
+ if(!pick||pick.similarity<.24)return initial;
+ return pick;
+}
 // Check for repeated, aligned contrast changes across the middle of the
 // fabric. A zipper or two cuffs alone should not qualify as stripes.
 function textile(pixels,mask,b,texture){
@@ -79,7 +130,16 @@ function textile(pixels,mask,b,texture){
    }
    if(edges>=4)lines++;
   }
-  const aligned=counts.filter((v,i)=>v>=10&&v/seen[i]>.42).length;
+  // Slanted fabric shifts an edge by a sample or two. Count a local
+  // peak once and require support along several different scan lines.
+  let aligned=0,lastPeak=-4;
+  for(let i=1;i<counts.length-1;i++){
+   if(i-lastPeak<3||counts[i]<counts[i-1]||counts[i]<counts[i+1])continue;
+   const center=counts[i],near=center+counts[i-1]+counts[i+1];
+   if(center>=10&&center/seen[i]>.42||center>=6&&near>=21&&near/seen[i]>.64){
+    aligned++;lastPeak=i;
+   }
+  }
   return {repeated:aligned>=4&&lines>=14,density:hits/Math.max(1,samples)};
  }
  const a=scan(true),b2=scan(false);
@@ -98,6 +158,7 @@ async function labelGarment(pixels,mask,width,height){
  try{
   if(!self.ort)return null;
   visionSession ||= await openGarmentModel();
+  self.postMessage({stage:'tags'});
   input=imageTensor(pixels,mask,box,width,height);
   outputs=await visionSession.run({pixel_values:input});
   const features=outputs.image_embeds.data;
@@ -125,8 +186,10 @@ async function labelGarment(pixels,mask,width,height){
    prior.Sweater=(prior.Sweater||0)+.012;
    prior.Sweatshirt=(prior.Sweatshirt||0)+.01;
   }
-  const types=nearest('type',features,prior),first=types[0];
-  if(first.label==='other'||first.similarity<.29){
+  const types=nearest('type',features,prior);
+  const frame=await frameCategory(pixels).catch(()=>null);
+  const first=chooseType(types,frame,tee);
+  if(first.label==='other'||first.similarity<.29&&!(frame?.score>.36&&families[frame.group].includes(first.label))){
    const pattern=textile(pixels,mask,box,null);
    return {type:null,pattern,style:'Not set',uncertain:true};
   }
@@ -142,7 +205,7 @@ async function labelGarment(pixels,mask,width,height){
   const styles=nearest('style',features,bias);
   const pattern=textile(pixels,mask,box,nearest('texture',features));
   const style=styles[0].rank-styles[1].rank<.002?'Not set':styles[0].label;
-  return {type,pattern,style,uncertain:first.rank-types[1].rank<.012||first.similarity<.34};
+  return {type,pattern,style,uncertain:first!==types[0]||first.rank-types[1].rank<.012||first.similarity<.34};
  }catch(e){
   console.warn('Local garment tags unavailable',e.message);
   return null;

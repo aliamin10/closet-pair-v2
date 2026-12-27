@@ -3,7 +3,7 @@ const refinedPhoto=item=>typeof item.aiCutout==='string'&&/^data:image\/png;base
 function addRefinement(root,item,apply){
  const open=document.createElement('button');
  open.type='button';open.className='secondary refine-button';
- const label=()=>open.textContent=refinedPhoto(item)?'Review AI cutout':'Try AI cutout';
+ const label=()=>open.textContent=refinedPhoto(item)?'Review cutout':'Refine edges';
  label();root.append(open);
  open.onclick=()=>reviewCutout(item,open,async choice=>{
   await apply(choice);label();
@@ -12,7 +12,7 @@ function addRefinement(root,item,apply){
 async function reviewCutout(item,trigger,apply){
  const dialog=document.createElement('dialog');
  dialog.className='refine-dialog';dialog.setAttribute('aria-labelledby','refineTitle');
- dialog.innerHTML=`<div class="eyebrow">AI cutout · v56 preview</div><h2 id="refineTitle">Refine the edges</h2>
+ dialog.innerHTML=`<div class="eyebrow">Optional AI cutout</div><h2 id="refineTitle">Refine the edges</h2>
  <p class="muted">Works on this device. First use loads about 16 MB. Your original photo and chosen color stay the same.</p>
  <div class="refine-pair"><figure><figcaption>Standard</figcaption><img alt="Standard cutout"></figure>
  <figure><figcaption>AI preview</figcaption><img alt="Refined cutout" hidden></figure></div>
@@ -78,7 +78,7 @@ async function reviewCutout(item,trigger,apply){
    worker=new Worker('./refine-worker.js?v=54');
    const problem=()=>failed(navigator.onLine?'The AI files could not load. Check your connection and retry.':'Connect once to finish downloading AI cutout.');
    const timeout=()=>failed('This took too long on your device.');
-   timer=setTimeout(timeout,45000);
+   timer=setTimeout(timeout,60000);
    worker.onerror=e=>{e.preventDefault();problem()};
    worker.onmessage=async({data})=>{
     if(!current())return;

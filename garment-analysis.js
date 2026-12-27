@@ -1,34 +1,65 @@
 'use strict';
 // The photo stays in this tab. Only static weights and scripts are loaded.
 const GarmentAnalysis=(()=>{
- let worker,queue=Promise.resolve(),idle,blockedUntil=0;
+ let worker,queue=Promise.resolve(),idle;
  const unavailable=()=>({palette:[],method:'uncertain'});
- function release(){clearTimeout(idle);worker?.terminate();worker=null}
- function measure(canvas,owner){
+ function release(){clearTimeout(idle);idle=null;worker?.terminate();worker=null}
+ const stages={
+  loading:'Starting on-device AI…',
+  running:'Finding the garment…',
+  colors:'Reading fabric colors…',
+  model:'Loading clothing recognition…',
+  tags:'Checking category, pattern and style…'
+ };
+ // Separate first-use model downloads from inference. Never disable the next
+ // photo on timeout. A partial result is useful even if tagging fails.
+ function measure(canvas,owner,status,prefix=''){
   const job=()=>new Promise(resolve=>{
-   if(!owner.isConnected||Date.now()<blockedUntil)return resolve(unavailable());
+   if(!owner.isConnected)return resolve(unavailable());
    clearTimeout(idle);idle=null;
-   let timer,watch,done=false;
+   let timer,watch,skipTimer,skip,done=false,partial=null;
    function finish(result,stop=false){
     if(done)return;
-    done=true;clearTimeout(timer);clearInterval(watch);
-    if(stop)release();else idle=setTimeout(release,15000);
+    done=true;clearTimeout(timer);clearTimeout(skipTimer);clearInterval(watch);
+    skip?.remove();status?.classList.remove('reading-garment');
+    if(stop)release();else idle=setTimeout(release,30000);
     resolve(result);
    }
+   const fallback=()=>finish(partial||unavailable(),true);
+   function progress(stage){
+    if(done||!stages[stage])return;
+    clearTimeout(timer);
+    const loading=stage==='loading'||stage==='model';
+    timer=setTimeout(fallback,loading?60000:20000);
+    if(!status)return;
+    status.classList.add('reading-garment');
+    status.textContent=prefix+stages[stage];
+   }
    try{
+    progress('loading');
+    if(status)skipTimer=setTimeout(()=>{
+     if(done||!owner.isConnected)return;
+     skip=document.createElement('button');
+     skip.type='button';skip.className='secondary skip-reading';
+     skip.textContent='Continue without waiting';skip.onclick=fallback;
+     status.after(skip);
+    },4000);
     const thumb=document.createElement('canvas');
     thumb.width=thumb.height=320;
     const ctx=thumb.getContext('2d',{willReadFrequently:true});
     ctx.drawImage(canvas,0,0,320,320);
     const pixels=ctx.getImageData(0,0,320,320).data;
-    worker ||= new Worker('./garment-worker.js?v=56.1');
-    worker.onerror=e=>{e.preventDefault();finish(unavailable(),true)};
-    worker.onmessage=({data})=>{if(data.analysis)finish(data.analysis)};
-    // Avoid a long wait per photo if the device cannot start the worker.
-    timer=setTimeout(()=>{blockedUntil=Date.now()+30000;finish(unavailable(),true)},18000);
-    watch=setInterval(()=>{if(!owner.isConnected)finish(unavailable(),true)},250);
+    worker ||= new Worker('./garment-worker.js?v=57');
+    worker.onerror=e=>{e.preventDefault();fallback()};
+    worker.onmessageerror=fallback;
+    worker.onmessage=({data})=>{
+     if(data.partial)partial=data.partial;
+     if(data.stage)progress(data.stage);
+     if(data.analysis)finish(data.analysis,data.analysis.method==='offline');
+    };
+    watch=setInterval(()=>{if(!owner.isConnected)fallback()},250);
     worker.postMessage({pixels,width:canvas.width,height:canvas.height},[pixels.buffer]);
-   }catch{finish(unavailable(),true)}
+   }catch{fallback()}
   });
   const task=queue.then(job,job);queue=task.catch(unavailable);return task;
  }
@@ -48,7 +79,7 @@ const GarmentAnalysis=(()=>{
   if(!palette.length&&!item.colorMethod)return;
   const header=document.createElement('p');
   header.className='read-heading';
-  header.textContent=!palette.length?'No clear outline. Check the color below.':item.colorMethod==='ai'?'Detected colors':'Standard colors · AI unavailable';
+  header.textContent=!palette.length?'No clear outline. Check the color below.':item.colorMethod==='ai'?'AI · Fabric colors':'Standard colors';
   panel.append(header);
   if(!palette.length)return;
   const bar=document.createElement('div');bar.className='palette-bar';bar.setAttribute('aria-hidden','true');
@@ -87,9 +118,9 @@ const GarmentAnalysis=(()=>{
    const ticket=++token;
    lock(true);status.textContent='Reading colors, garment and style on this device…';
    try{
-    const result=await measure(canvas||await garmentCanvas(item.originalPhoto||item.photo),owner);
+    const result=await measure(canvas||await garmentCanvas(item.originalPhoto||item.photo),owner,status);
     if(!owner.isConnected||ticket!==token)return;
-    apply(item,result);
+    if(canvas||!editing||result.palette.length)apply(item,result);
     color.value=item.color;$('#colorLabel').textContent=colorName(item.color);
     if(result.tags){
      GarmentFields.guess(item,result.tags);
@@ -98,7 +129,7 @@ const GarmentAnalysis=(()=>{
     }else if(!editing){
      $('#pattern').value=$('#formality').value='Not set';
     }
-    status.textContent=GarmentFields.hint(result.tags);
+    status.textContent=GarmentFields.hint(result.tags,result.method);
     render();review();
    }catch{status.textContent='Could not read this photo. You can still choose the color.'}
    finally{if(owner.isConnected&&ticket===token)lock(false)}

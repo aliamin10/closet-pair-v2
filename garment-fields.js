@@ -26,20 +26,23 @@ const GarmentFields=(()=>{
   pattern.innerHTML=opts([unknown,...textures],textureOf(item));
   style.innerHTML=opts([unknown,...styles],styleOf(item));
  }
- function device(row,item,tags,changed){
+ function device(row,item,tags,changed,method){
   const wrap=document.createElement('div');
   wrap.className='garment-tags';
   wrap.innerHTML='<label>Pattern<select></select></label><label>Style<select></select></label><small></small>';
   const [pattern,style]=wrap.querySelectorAll('select');
   build(pattern,style,item);
   pattern.onchange=style.onchange=()=>{store(item,pattern.value,style.value);changed()};
-  wrap.querySelector('small').textContent=hint(tags);
+  wrap.querySelector('small').textContent=hint(tags,method);
   row.querySelector('.garment-read').before(wrap);
  }
- function hint(tags){
-  if(!tags)return 'AI tags unavailable. Check the category and set any missing details.';
-  if(tags.uncertain)return 'The category is a close call. Check the suggestions before saving.';
-  return 'Suggested from your photo. Change any field to correct it.';
+ function hint(tags,method){
+  if(!tags){
+   if(method==='uncertain')return 'Check the color and category by hand. Try a closer crop in Edit.';
+   return 'Choose the tags manually. Connect once and use Recheck photo in Edit to retry AI.';
+  }
+  if(!tags.type||tags.uncertain)return 'Check the category before saving. The photo was a close call.';
+  return 'AI suggestions · Tap any field to correct it.';
  }
  return {device,build,store,styleOf,textureOf,guess,hint};
 })();

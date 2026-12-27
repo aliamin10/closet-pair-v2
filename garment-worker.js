@@ -2,7 +2,7 @@
 // One garment at a time. Coordinates refer to the same 320px sample for
 // the source photo, foreground mask and the color measurements.
 importScripts('./refine-worker.js?v=54','./color-utils.js?v=37','./cut-worker.js?v=51');
-importScripts('./garment-tags.js?v=56.1');
+importScripts('./garment-tags.js?v=57');
 const SIDE=320, AREA=SIDE*SIDE;
 
 function foreground(pixels,mask){
@@ -49,6 +49,33 @@ function studioOutline(src){
   }
  }
  return foreground(candidate);
+}
+// Only correct a mild warm/cool cast when all four edges agree on a
+// light, nearly neutral background. Preserve the source photo and texture.
+function balanceLight(pixels,mask){
+ const sums=[0,0,0],squares=[0,0,0];
+ let count=0;
+ for(let i=0;i<SIDE;i+=3){
+  for(const p of [i,AREA-1-i,i*SIDE,(i+1)*SIDE-1]){
+   if(mask[p]||pixels[p*4+3]<245)continue;
+   count++;
+   for(let c=0;c<3;c++){
+    const v=pixels[p*4+c];sums[c]+=v;squares[c]+=v*v;
+   }
+  }
+ }
+ if(count<360)return pixels;
+ const mean=sums.map(v=>v/count);
+ const [r,g,b]=mean,spread=Math.max(...mean)-Math.min(...mean);
+ if(Math.min(...mean)<175||spread<7||spread>40||Math.abs(g-(r+b)/2)>8||
+    mean.some((v,c)=>squares[c]/count-v*v>100))return pixels;
+ const mid=(r+g+b)/3;
+ const gain=mean.map(v=>Math.min(1.07,Math.max(.93,1+.75*(mid/v-1))));
+ const balanced=pixels.slice();
+ for(let p=0;p<AREA;p++)if(mask[p]){
+  for(let c=0;c<3;c++)balanced[4*p+c]*=gain[c];
+ }
+ return balanced;
 }
 function paletteOf(pixels,mask){
  const bins=new Map();
@@ -97,6 +124,7 @@ async function analyse({pixels,width,height,standardOnly}){
    if(selection)method='ai';
   }catch{method='offline'}
  }
+ self.postMessage({stage:'colors'});
  const flat=studioOutline(pixels);
  if(flat&&selection){
   let overlap=0,inside=0;
@@ -109,7 +137,8 @@ async function analyse({pixels,width,height,standardOnly}){
   else if(pixels.some((v,i)=>i%4===3&&v<128))selection=foreground(pixels);
  }
  if(!selection)return {palette:[],method:'uncertain'};
- const palette=paletteOf(pixels,selection.alpha);
+ const palette=paletteOf(balanceLight(pixels,selection.alpha),selection.alpha);
+ self.postMessage({stage:'model',partial:{palette,method}});
  const tags=await labelGarment(pixels,selection.alpha,width,height);
  // Multiple saturated blocks can be a pattern without repeating stripes.
  const vivid=palette.filter(({color,percent})=>{

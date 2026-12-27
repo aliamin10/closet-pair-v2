@@ -1,4 +1,4 @@
-Closet Pair v56 | Private development build
+Closet Pair v58 | Private development build
 
 Keep this build off the public site while phone testing and review of the
 model distribution terms are pending. It contains the complete static
@@ -7,7 +7,11 @@ Serve the extracted folder on localhost or a private HTTPS test site.
 Opening index.html as a file does not support workers or offline setup.
 Use test data. Keep your previous ZIP and export a backup before testing.
 
-Test all three updates here. Add several pieces or try sample clothes.
+The garment detector accepts garment-1/image.onnx at the root of the
+app or under vendor. For the v58 update, keep the existing model in
+either location. Use Edit > Recheck photo to refresh an existing item.
+
+To test automatic analysis, open Check > Pick pieces > Choose photos. Add several pieces or try sample clothes.
 Tap Auto-match, save a look, then run Auto-match again. For closet looks,
 open More details to tap Wear today or Dislike. Undo is available briefly.
 Open Outfits > Top picks to see how your choices affect new suggestions.
@@ -40,11 +44,11 @@ and tags are only reanalyzed when you tap Recheck photo in Edit.
 
 Check > Pick pieces > Auto-match suggests looks with saved or uploaded
 photos. Include in match controls the current selection. Save pieces keeps
-all new photos. Check > Pick pieces > AI cutout opens a photo picker
+all new photos. Check > Pick pieces > Refine edges opens a photo picker
 for new and saved pieces. You can also use Closet > Add/Edit. For new
-Closet photos, apply the crop first. Choose Try AI cutout > Run on device.
+Closet photos, apply the crop first. Choose Refine edges > Run on device.
 Compare the edges on light and dark backgrounds. Choose Use AI cutout or
-Cancel. Save the item to keep it. Review AI cutout > Use standard reverses
+Cancel. Save the item to keep it. Review cutout > Use standard reverses
 the choice. Existing photos and color tags remain in place. Refined PNGs
 increase storage use and backup size. Only choose them if they look better.
 
@@ -55,8 +59,15 @@ Open Check a photo once online to prepare that model for offline use too.
 If storage is cleared or the cache is evicted, reconnect before retrying.
 There is no Python server, CDN, or remote photo processing.
 
+The small category classifier uses a linear layer trained on TinyCLIP
+features from 3,068 public train examples. Alexey Grigorev, CC0 1.0.
+https://github.com/alexeygrigorev/clothing-dataset-small
+The model covers a limited set of categories. Check every suggestion.
+The progress label shows when the app is loading, finding fabric, reading
+colors or suggesting tags. If you skip a long wait, check the fields and
+use Edit > Recheck photo to try again.
+
 Still pending
 - Real iPhone and Android checks, including camera, native sharing,
   memory usage and offline reopening on both phones.
-- 27 more garment examples for the planned 30-photo comparison.
 - Model distribution review and release approval.

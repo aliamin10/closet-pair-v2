@@ -39,7 +39,7 @@ main.querySelector('h1').insertAdjacentHTML('afterend',`
    <dd>Choose photos or apply a crop in Closet. We estimate up to four colors inside each garment. Tap one to make it the matching color. First use loads about 25 MB on this device.</dd>
    <dt>Suggested tags</dt>
    <dd>Use one photo per garment. Review the suggested category, pattern and style before saving. Edit → Recheck photo replaces the draft suggestions. Save to keep them. Streetwear and sporty count as casual, and checks and prints count as patterned.</dd>
-   <dt>AI cutout</dt>
+   <dt>Refine edges</dt>
    <dd>Choose one piece from your phone or closet. Tap Run on device, then compare the edges. You can keep the standard photo or use the AI cutout. Save new pieces to keep them.</dd>
    <dt>Auto-match</dt>
    <dd>Tap Auto-match for suggestions from your closet. Select a favorite or upload pieces first to match around them. Two tops count as alternatives. Use this match selects the suggested pieces.</dd>
@@ -52,7 +52,7 @@ main.querySelector('h1').insertAdjacentHTML('afterend',`
    <dt>Shop check</dt>
    <dd>Choose a photo and tap the item you’re considering to see which of your clothes go with its color.</dd>
    <dt>Closet</dt>
-   <dd>Tap Add to photograph or upload a piece. Crop it, check the color and category, then set the pattern and formality. Use Try AI cutout for tricky edges. Compare both previews, choose one and save the item. Run it once online to cache the model. Search or filter to edit or remove pieces.</dd>
+   <dd>Tap Add to photograph or upload a piece. Crop it, check the color and category, then set the pattern and formality. Use Refine edges for tricky edges. Compare both previews, choose one and save the item. Run it once online to cache the model. Search or filter to edit or remove pieces.</dd>
    <dt>Outfits</dt>
    <dd>Browse Top picks or revisit Saved. Preview the outfit board, swap a piece, save, share or dislike a look. Tap Wear today to record it in Settings → Wear history.</dd>
    <dt>Settings and backups</dt>
