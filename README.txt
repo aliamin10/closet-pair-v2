@@ -1,4 +1,4 @@
-Closet Pair v58 | Private development build
+Closet Pair v60 | Private release candidate
 
 Keep this build off the public site while phone testing and review of the
 model distribution terms are pending. It contains the complete static
@@ -8,7 +8,7 @@ Opening index.html as a file does not support workers or offline setup.
 Use test data. Keep your previous ZIP and export a backup before testing.
 
 The garment detector accepts garment-1/image.onnx at the root of the
-app or under vendor. For the v58 update, keep the existing model in
+app or under vendor. For the v60 update, keep the existing model in
 either location. Use Edit > Recheck photo to refresh an existing item.
 
 To test automatic analysis, open Check > Pick pieces > Choose photos. Add several pieces or try sample clothes.
@@ -59,7 +59,13 @@ Open Check a photo once online to prepare that model for offline use too.
 If storage is cleared or the cache is evicted, reconnect before retrying.
 There is no Python server, CDN, or remote photo processing.
 
-The small category classifier uses a linear layer trained on TinyCLIP
+Save look adds only new pieces in that outfit to Closet. More details
+keeps Save card available for temporary uploads. Review ambiguous photos
+using the suggested categories or the full category list. In Settings, open App & offline to check cached tools, updates and credits.
+Before restoring a backup, verify the item counts in the confirmation.
+Older backups remain supported. Keep exported files private.
+
+The small category classifier uses a softmax layer trained on TinyCLIP
 features from 3,068 public train examples. Alexey Grigorev, CC0 1.0.
 https://github.com/alexeygrigorev/clothing-dataset-small
 The model covers a limited set of categories. Check every suggestion.

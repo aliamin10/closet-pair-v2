@@ -49,7 +49,7 @@ const GarmentAnalysis=(()=>{
     const ctx=thumb.getContext('2d',{willReadFrequently:true});
     ctx.drawImage(canvas,0,0,320,320);
     const pixels=ctx.getImageData(0,0,320,320).data;
-    worker ||= new Worker('./garment-worker.js?v=57');
+    worker ||= new Worker('./garment-worker.js?v=59');
     worker.onerror=e=>{e.preventDefault();fallback()};
     worker.onmessageerror=fallback;
     worker.onmessage=({data})=>{
@@ -111,7 +111,7 @@ const GarmentAnalysis=(()=>{
    display(view,item,value=>{color.value=value;color.dispatchEvent(new Event('input'))});
   }
   function lock(value){
-   for(const field of [save,recheck,$('#applyCrop'),$('#file'),$('#category'),$('#formality'),$('#pattern'),color,...owner.querySelectorAll('button'),...view.querySelectorAll('button')])field.disabled=value;
+   for(const field of [save,recheck,$('#applyCrop'),$('#file'),$('#category'),$('#formality'),$('#pattern'),color,...owner.querySelectorAll('button'),...document.querySelectorAll('#categoryReview button'),...view.querySelectorAll('button')])field.disabled=value;
    $('#preview').style.pointerEvents=value?'none':'';
   }
   async function run(canvas){
@@ -122,14 +122,19 @@ const GarmentAnalysis=(()=>{
     if(!owner.isConnected||ticket!==token)return;
     if(canvas||!editing||result.palette.length)apply(item,result);
     color.value=item.color;$('#colorLabel').textContent=colorName(item.color);
+    const choices=document.createElement('div');
+    const category=$('#category');
+    $('#categoryReview')?.remove();
+    choices.id='categoryReview';category.after(choices);
     if(result.tags){
      GarmentFields.guess(item,result.tags);
      if(result.tags.type)$('#category').value=item.garmentType;
      GarmentFields.build($('#pattern'),$('#formality'),item);
+     GarmentFields.reviewChoices(choices,category,result.tags);
     }else if(!editing){
      $('#pattern').value=$('#formality').value='Not set';
     }
-    status.textContent=GarmentFields.hint(result.tags,result.method);
+    status.textContent=choices.childElementCount?'Review the category choices below.':GarmentFields.hint(result.tags,result.method);
     render();review();
    }catch{status.textContent='Could not read this photo. You can still choose the color.'}
    finally{if(owner.isConnected&&ticket===token)lock(false)}

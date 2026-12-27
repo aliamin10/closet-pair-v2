@@ -34,7 +34,7 @@ main.querySelector('h1').insertAdjacentHTML('afterend',`
   <p>Start with two pieces you’re thinking of wearing, or check a whole outfit in one photo.</p>
   <dl>
    <dt>Check → Pick pieces</dt>
-   <dd>Select two or more pieces from your closet or tap Choose photos. Check the suggested categories and colors, then tap Check match. Save the pieces to keep new photos. Review your tags before saving.</dd>
+   <dd>Select two or more pieces from your closet or tap Choose photos. Check the suggested categories and colors, then tap Check match. Save look keeps the outfit and its new pieces. To keep every upload, use Save to Closet. Review your tags before saving.</dd>
    <dt>Garment colors</dt>
    <dd>Choose photos or apply a crop in Closet. We estimate up to four colors inside each garment. Tap one to make it the matching color. First use loads about 25 MB on this device.</dd>
    <dt>Suggested tags</dt>
@@ -62,6 +62,7 @@ main.querySelector('h1').insertAdjacentHTML('afterend',`
   </dl>
  </details>
 </section>`);
-$('#export').addEventListener('click',()=>setFlag('backed-up',ownItems().length));
+
+ClosetRelease.settings();
 main.insertAdjacentHTML('beforeend','<section class="panel notecard"><h2>Privacy</h2><p>'+PRIVACY+'</p></section>');
 };

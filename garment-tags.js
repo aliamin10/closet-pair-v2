@@ -1,5 +1,5 @@
 'use strict';
-importScripts('./garment-labels.js?v=55','./garment-category.js?v=57');
+importScripts('./garment-labels.js?v=55','./garment-category.js?v=59');
 // Compare each image embedding with the local text vectors. These are
 // similarities, not probabilities. A narrow lead is flagged in the editor.
 let visionSession;
@@ -90,22 +90,43 @@ async function frameCategory(pixels){
    for(let i=0;i<512;i++)dot+=weights[i]*features[i];
    return {key,value:bias+scale*dot};
   }).sort((a,b)=>b.value-a.value);
+  // Normalize the new softmax layer only to compare candidates internally.
+  // These values are not calibrated confidence estimates.
   const [best,next]=ranking;
-  return {group:best.key,score:best.value,lead:best.value-next.value};
+  const sum=ranking.reduce((n,r)=>n+Math.exp(r.value-best.value),0);
+  return {group:best.key,second:next.key,score:1/sum,lead:(1-Math.exp(next.value-best.value))/sum};
  }finally{
   input?.dispose();if(outputs)for(const t of Object.values(outputs))t.dispose();
  }
 }
 function chooseType(types,frame,tee){
  const initial=types[0];
- if(!frame||tee&&initial.label==='T-shirt')return initial;
+ if(!frame)return initial;
  const known=Object.values(families).some(labels=>labels.includes(initial.label));
- // A bag, belt or jewelry item is outside the extra classifier's training set.
- if(!known&&frame.score<.48)return initial;
- if(frame.score<.22||frame.lead<.02)return initial;
- const pick=types.find(t=>families[frame.group].includes(t.label));
- if(!pick||pick.similarity<.24)return initial;
+ // Do not force out-of-scope accessories into one of the ten trained classes.
+ if(!known&&frame.score<.74)return initial;
+ if(tee&&initial.label==='T-shirt'&&frame.score<.75)return initial;
+ if(frame.score<.29)return initial;
+ const group=families[frame.group];
+ const pick=types.find(t=>group.includes(t.label));
+ if(!pick)return initial;
+ // Prefer broad labels when there is little evidence for a specific cut.
+ if(frame.group==='shoes'&&(pick.similarity<.33||pick.rank-types.find(t=>t!==pick&&group.includes(t.label)).rank<.012))
+  return {...pick,label:'Shoes'};
+ if(frame.group==='dress'&&frame.score>.55&&pick.label!=='Dress'&&pick.similarity<.34)
+  return types.find(t=>t.label==='Dress');
+ if(frame.group==='t-shirt'&&tee)return types.find(t=>t.label==='T-shirt');
  return pick;
+}
+function reviewTypes(first,types,frame){
+ const next=types.find(t=>t!==first&&t.label!==first.label&&t.label!=='other');
+ const uncertain=first.similarity<.34||!frame||frame.lead<.27||
+  (first!==types[0]&&frame.score<.8)||first.rank-next.rank<.012;
+ if(!uncertain)return {uncertain:false,alternatives:[]};
+ const related=key=>key&&types.find(t=>families[key].includes(t.label))?.label;
+ const choices=[related(frame?.group),related(frame?.second),next?.label,types[0].label];
+ const alternatives=[...new Set(choices)].filter(x=>x&&x!==first.label&&x!=='other').slice(0,2);
+ return {uncertain:true,alternatives};
 }
 // Check for repeated, aligned contrast changes across the middle of the
 // fabric. A zipper or two cuffs alone should not qualify as stripes.
@@ -189,7 +210,7 @@ async function labelGarment(pixels,mask,width,height){
   const types=nearest('type',features,prior);
   const frame=await frameCategory(pixels).catch(()=>null);
   const first=chooseType(types,frame,tee);
-  if(first.label==='other'||first.similarity<.29&&!(frame?.score>.36&&families[frame.group].includes(first.label))){
+  if(first.label==='other'||first.similarity<.29&&!(frame?.score>.38&&(first.label==='Shoes'||families[frame.group].includes(first.label)))){
    const pattern=textile(pixels,mask,box,null);
    return {type:null,pattern,style:'Not set',uncertain:true};
   }
@@ -205,7 +226,7 @@ async function labelGarment(pixels,mask,width,height){
   const styles=nearest('style',features,bias);
   const pattern=textile(pixels,mask,box,nearest('texture',features));
   const style=styles[0].rank-styles[1].rank<.002?'Not set':styles[0].label;
-  return {type,pattern,style,uncertain:first!==types[0]||first.rank-types[1].rank<.012||first.similarity<.34};
+  return {type,pattern,style,...reviewTypes(first,types,frame)};
  }catch(e){
   console.warn('Local garment tags unavailable',e.message);
   return null;

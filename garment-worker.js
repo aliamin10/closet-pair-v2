@@ -2,7 +2,7 @@
 // One garment at a time. Coordinates refer to the same 320px sample for
 // the source photo, foreground mask and the color measurements.
 importScripts('./refine-worker.js?v=54','./color-utils.js?v=37','./cut-worker.js?v=51');
-importScripts('./garment-tags.js?v=57');
+importScripts('./garment-tags.js?v=59');
 const SIDE=320, AREA=SIDE*SIDE;
 
 function foreground(pixels,mask){

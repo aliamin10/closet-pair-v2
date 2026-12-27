@@ -33,8 +33,42 @@ const GarmentFields=(()=>{
   const [pattern,style]=wrap.querySelectorAll('select');
   build(pattern,style,item);
   pattern.onchange=style.onchange=()=>{store(item,pattern.value,style.value);changed()};
-  wrap.querySelector('small').textContent=hint(tags,method);
+  const choices=document.createElement('div');
+  reviewChoices(choices,row.querySelector('select'),tags);
+  if(choices.childElementCount){
+   wrap.querySelector('small').remove();
+   row.querySelector('.garment-read').before(choices);
+  }else wrap.querySelector('small').textContent=hint(tags,method);
   row.querySelector('.garment-read').before(wrap);
+ }
+ // Suggestions are transient. Only the category chosen by the user is saved.
+ function reviewChoices(container,select,tags){
+  select.clearReview?.();
+  container.replaceChildren();
+  if(!tags?.uncertain||!tags.type)return;
+  const options=[...new Set([tags.type,...(tags.alternatives||[])])].filter(t=>typeCatalog.has(t));
+  if(options.length<2)return;
+  container.className='category-review';
+  const title=document.createElement('small');
+  title.textContent='Check the category';
+  container.append(title);
+  const refresh=()=>{
+   for(const button of container.querySelectorAll('button')){
+    button.setAttribute('aria-pressed',String(select.value===button.textContent));
+   }
+  };
+  for(const name of options){
+   const button=document.createElement('button');
+   button.type='button';button.className='secondary';button.textContent=name;
+   button.onclick=()=>{
+    if(select.value===name||select.disabled)return;
+    select.value=name;select.dispatchEvent(new Event('change',{bubbles:true}));
+   };
+   container.append(button);
+  }
+  select.addEventListener('change',refresh);
+  select.clearReview=()=>{select.removeEventListener('change',refresh);delete select.clearReview};
+  refresh();
  }
  function hint(tags,method){
   if(!tags){
@@ -44,5 +78,5 @@ const GarmentFields=(()=>{
   if(!tags.type||tags.uncertain)return 'Check the category before saving. The photo was a close call.';
   return 'AI suggestions · Tap any field to correct it.';
  }
- return {device,build,store,styleOf,textureOf,guess,hint};
+ return {reviewChoices,device,build,store,styleOf,textureOf,guess,hint};
 })();

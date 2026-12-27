@@ -661,3 +661,33 @@ main #itemName{width:100%}
  body:not(.reduce-motion) .matchresult .board-upper>.board-piece:last-child{--piece-shift:8px}
 }
 @keyframes dress-piece{from{opacity:.4;transform:translateX(var(--piece-shift,-8px))}}
+
+/* Review uncertain tags and save the selected look in one place. */
+.category-review{display:flex;flex-wrap:wrap;gap:6px;grid-column:1/-1;margin:10px 0}
+.category-review small{color:var(--muted);flex-basis:100%;font-weight:600;font-size:13px}
+.category-review button.secondary{flex:1 1 auto;min-height:44px;padding:9px;font-size:14px}
+.category-review button[aria-pressed=true]{border-color:var(--accent);color:var(--on-accent);background:var(--accent)}
+.category-review button[aria-pressed=true]::before{content:'✓ ';font-weight:800}
+#deviceList .category-review{margin:1px 0}
+.keep-note{font-size:13px;line-height:1.45;margin:10px 0}
+.pick-actions[hidden],#categoryReview:empty{display:none}
+.beta-test summary{font-weight:650;cursor:pointer}
+.beta-test li{margin-bottom:9px}
+
+/* Offline files, update control and backup status. */
+.readiness>summary{font-size:16px;font-weight:650;cursor:pointer}
+.readiness>summary span{float:right;color:var(--accent);font-size:14px}
+.readiness p,#backupStatus:not(:empty){font-size:14px;line-height:1.45;color:var(--muted)}
+.readiness dl{margin:13px 0;padding:8px 13px;background:var(--paper);border:1px solid var(--line);border-radius:14px}
+.readiness dl>div{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:10px 0;font-size:14px}
+.readiness dl>div+div{border-top:1px solid var(--line)}
+.readiness dd{margin:0;font-size:13px;font-weight:600;text-align:right}
+.readiness dd.ready{color:var(--accent)}
+.readiness dd.ready:before{content:'✓ ';font-weight:750}
+.readiness button{width:100%}
+#updateStatus:empty,#backupStatus:empty{display:none}
+.credits{border-top:1px solid var(--line);margin-top:14px;padding-top:6px}
+.credits summary{cursor:pointer;font-size:14px;font-weight:600}
+.preferences .actions:has(#export){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.preferences .actions:has(#export)>*{font-size:14px;min-height:48px;padding:12px 6px;margin:0}
+.contrast .readiness dl{border-color:var(--ink)}
