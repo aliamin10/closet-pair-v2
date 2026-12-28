@@ -94,11 +94,15 @@ async function frameCategory(pixels){
   // These values are not calibrated confidence estimates.
   const [best,next]=ranking;
   const sum=ranking.reduce((n,r)=>n+Math.exp(r.value-best.value),0);
-  return {group:best.key,second:next.key,score:1/sum,lead:(1-Math.exp(next.value-best.value))/sum};
+  // Reuse this pass before disposing the tensor. Full sleeves, cuffs and
+  // hems can be more informative than an imperfectly isolated silhouette.
+  const fullTypes=best.key==='longsleeve'?nearest('type',features):null;
+  return {group:best.key,second:next.key,score:1/sum,lead:(1-Math.exp(next.value-best.value))/sum,fullTypes};
  }finally{
   input?.dispose();if(outputs)for(const t of Object.values(outputs))t.dispose();
  }
 }
+const clearGroup=frame=>frame?.score>=.55&&frame.lead>=.25;
 function chooseType(types,frame,tee){
  const initial=types[0];
  if(!frame)return initial;
@@ -110,6 +114,18 @@ function chooseType(types,frame,tee){
  const group=families[frame.group];
  const pick=types.find(t=>group.includes(t.label));
  if(!pick)return initial;
+ // Resolve close calls between long-sleeved tops with the original frame.
+ // Require a clear group, two plausible candidates and a stronger margin
+ // in the second view. Neither view gets a fixed preference for knitwear.
+ if(frame.fullTypes&&clearGroup(frame)&&!tee){
+  const full=frame.fullTypes.find(t=>group.includes(t.label));
+  const rival=types.find(t=>t.label===full?.label);
+  const same=frame.fullTypes.find(t=>t.label===pick.label);
+  if(rival&&rival!==pick&&same&&pick.rank-rival.rank<=.018){
+   const gain=full.similarity-same.similarity;
+   if(gain>=.01&&gain>pick.rank-rival.rank+.003)return rival;
+  }
+ }
  // Prefer broad labels when there is little evidence for a specific cut.
  if(frame.group==='shoes'&&(pick.similarity<.33||pick.rank-types.find(t=>t!==pick&&group.includes(t.label)).rank<.012))
   return {...pick,label:'Shoes'};
@@ -123,6 +139,13 @@ function reviewTypes(first,types,frame){
  const uncertain=first.similarity<.34||!frame||frame.lead<.27||
   (first!==types[0]&&frame.score<.8)||first.rank-next.rank<.012;
  if(!uncertain)return {uncertain:false,alternatives:[]};
+ // If the group is clear, offer corrections within it. A distant second
+ // group (e.g. a skirt for a long-sleeved top) is not a useful shortcut.
+ if(clearGroup(frame)&&families[frame.group].includes(first.label)){
+  const peers=types.filter(t=>t.label!==first.label&&families[frame.group].includes(t.label));
+  if(peers.length)return {uncertain:true,alternatives:peers.slice(0,2)
+   .filter((t,i)=>i===0||first.rank-t.rank<=.03).map(t=>t.label)};
+ }
  const related=key=>key&&types.find(t=>families[key].includes(t.label))?.label;
  const choices=[related(frame?.group),related(frame?.second),next?.label,types[0].label];
  const alternatives=[...new Set(choices)].filter(x=>x&&x!==first.label&&x!=='other').slice(0,2);

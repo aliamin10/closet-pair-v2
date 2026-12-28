@@ -239,7 +239,10 @@ $('#preview').onclick=e=>{let picked=pickPhotoColor(e.currentTarget,e.clientX,e.
 $('#color').oninput=e=>{draft.color=e.target.value;$('#colorLabel').textContent=colorName(draft.color);reader.render()};
 $('#saveItem').onclick=async()=>{if(source){note('Apply the crop first');return}if(!draft.photo){note('Choose and crop a photo first');return}let item={...draft,id:draft.id||uid(),name:$('#itemName').value.trim()||category.value,garmentType:category.value,category:typeCatalog.get(category.value).category,patternKnown:$('#pattern').value!=='Not set',formalityKnown:$('#formality').value!=='Not set',pattern:patterns.includes($('#pattern').value)?$('#pattern').value:'solid',formality:forms.includes($('#formality').value)?$('#formality').value:'casual',color:$('#color').value};
 GarmentFields.store(item,$('#pattern').value,$('#formality').value);
-if(editing&&item.name===draft.name&&draft.name.toLowerCase()===pieceType(items.find(i=>i.id===editing)||draft).toLowerCase()&&item.garmentType!==pieceType(draft))item.name=item.garmentType;
+// Recheck can change the draft type. Compare the automatic name against
+// the original saved item so the old guess does not remain on its card.
+const original=editing&&items.find(i=>i.id===editing);
+if(original&&item.name===original.name&&original.name.toLowerCase()===pieceType(original).toLowerCase()&&item.garmentType!==pieceType(original))item.name=item.garmentType;
 const previous=items;items=editing?items.map(i=>i.id===item.id?item:i):[...items,item];
 try{await save()}catch{items=previous;note('Could not save. Check device storage.');return}draft=null;editing=null;go('wardrobe');note('Item saved')}}
 function drawCrop(){

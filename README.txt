@@ -1,4 +1,4 @@
-Closet Pair v62 | Private release candidate
+Closet Pair v63 | Private release candidate
 
 Keep this build off the public site while phone testing and review of the
 model distribution terms are pending. It contains the complete static
@@ -8,8 +8,14 @@ Opening index.html as a file does not support workers or offline setup.
 Use test data. Keep your previous ZIP and export a backup before testing.
 
 The garment detector accepts garment-1/image.onnx at the root of the
-app or under vendor. For the v62 update, keep the existing model in
+app or under vendor. For the v63 update, keep the existing model in
 either location. Use Edit > Recheck photo to refresh an existing item.
+
+v63 compares the whole photo and cutout for close calls between
+long-sleeved tops. Review the category before saving. You can change
+it in the dropdown, even if it is missing from the quick choices.
+A manual selection stays selected if you recheck the same photo
+during this edit. Existing items stay as saved until you edit them.
 
 In Check a photo, a single garment against a plain background can now
 use the existing item cutout when the outfit detector misses fabric.

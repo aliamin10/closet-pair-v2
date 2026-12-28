@@ -49,7 +49,7 @@ const GarmentAnalysis=(()=>{
     const ctx=thumb.getContext('2d',{willReadFrequently:true});
     ctx.drawImage(canvas,0,0,320,320);
     const pixels=ctx.getImageData(0,0,320,320).data;
-    worker ||= new Worker('./garment-worker.js?v=61');
+    worker ||= new Worker('./garment-worker.js?v=63');
     worker.onerror=e=>{e.preventDefault();fallback()};
     worker.onmessageerror=fallback;
     worker.onmessage=({data})=>{
@@ -109,7 +109,10 @@ const GarmentAnalysis=(()=>{
  function mountEditor(item,review){
   const owner=$('#refineItem'),view=$('#garmentRead'),status=$('#garmentStatus'),recheck=$('#readAgain');
   const color=$('#color'),save=$('#saveItem');
-  let token=0;
+  const category=$('#category');
+  let token=0,chosenType=null;
+  // Keep manual corrections while rechecking this photo in the editor.
+  category.addEventListener('change',()=>{chosenType=category.value});
   function render(){
    recheck.hidden=!item.photo;
    display(view,item,value=>{color.value=value;color.dispatchEvent(new Event('input'))});
@@ -127,12 +130,12 @@ const GarmentAnalysis=(()=>{
     if(canvas||!editing||result.palette.length)apply(item,result);
     color.value=item.color;$('#colorLabel').textContent=colorName(item.color);
     const choices=document.createElement('div');
-    const category=$('#category');
+    if(canvas)chosenType=null;
     $('#categoryReview')?.remove();
     choices.id='categoryReview';category.after(choices);
     if(result.tags){
-     GarmentFields.guess(item,result.tags);
-     if(result.tags.type)$('#category').value=item.garmentType;
+     GarmentFields.guess(item,chosenType?{...result.tags,type:chosenType}:result.tags);
+     if(result.tags.type)category.value=item.garmentType;
      GarmentFields.build($('#pattern'),$('#formality'),item);
      GarmentFields.reviewChoices(choices,category,result.tags);
     }else if(!editing){
