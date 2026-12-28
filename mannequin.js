@@ -1,6 +1,12 @@
 // Transient, bounded image cache. One extraction runs at a time.
 const cutoutCache=new Map();
 let cutQueue=Promise.resolve(),cutWorker,idleCut;
+// Board and photo review share one worker. Only one caller at a time
+// may own its message handler. A failed job must leave the queue usable.
+function queueCutout(job){
+ cutQueue=cutQueue.then(job).catch(()=>null);
+ return cutQueue;
+}
 function isolatePixels(pixels){
  return new Promise(resolve=>{
    clearTimeout(idleCut);
@@ -33,12 +39,12 @@ function trimPiece(c,box){
 }
 function makeCutout(src){
  if(cutoutCache.has(src))return cutoutCache.get(src);
- const task=cutQueue=cutQueue.then(async()=>{
+ const task=queueCutout(async()=>{
    const c=await garmentCanvas(src),ctx=c.getContext('2d');
    const r=await isolatePixels(ctx.getImageData(0,0,c.width,c.height));
    if(!r?.box)return null;
    ctx.putImageData(r.data,0,0);return trimPiece(c,r.box);
- }).catch(()=>null);
+ });
  if(cutoutCache.size>=24)cutoutCache.delete(cutoutCache.keys().next().value);
  cutoutCache.set(src,task);return task;
 }

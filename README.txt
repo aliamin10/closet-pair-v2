@@ -1,4 +1,4 @@
-Closet Pair v61 | Private release candidate
+Closet Pair v62 | Private release candidate
 
 Keep this build off the public site while phone testing and review of the
 model distribution terms are pending. It contains the complete static
@@ -8,8 +8,14 @@ Opening index.html as a file does not support workers or offline setup.
 Use test data. Keep your previous ZIP and export a backup before testing.
 
 The garment detector accepts garment-1/image.onnx at the root of the
-app or under vendor. For the v61 update, keep the existing model in
+app or under vendor. For the v62 update, keep the existing model in
 either location. Use Edit > Recheck photo to refresh an existing item.
+
+In Check a photo, a single garment against a plain background can now
+use the existing item cutout when the outfit detector misses fabric.
+Check the full-color outline before confirming. For a poor selection,
+try Adjust crop or Fix selection. Use Pick pieces to compare separate
+item photos. The original photo is unchanged and stays on the device.
 
 v61 uses one color name per swatch across Closet, photo review and Shop.
 The color reader separates subtle dyes from gray and keeps the selected
