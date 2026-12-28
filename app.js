@@ -200,8 +200,8 @@ function pieceSlot(item){
 }
 
 function startAdd(id){editing=id||null;draft=id?{...items.find(i=>i.id===id)}:{name:'',category:'top',pattern:'solid',formality:'casual',color:'#536b8a',photo:''};go('add')}
-let source=null, cropScale=1;
-function addPage(){if(!draft){editing=null;draft={name:'',category:'top',pattern:'solid',formality:'casual',color:'#536b8a',photo:''}}main.innerHTML=heading('Wardrobe studio',editing?'Edit item':'Add an item')+'<section class="panel"><label class="button device-pick add-photo">'+glyph('photo')+'Take or choose a photo<input id="file" type="file" accept="image/*"></label><p class="muted">Crop one piece to check its colors, category and style on this device. First use loads about 25 MB.</p><canvas id="crop" width="400" height="400" hidden></canvas><div id="cropControls" hidden><label for="zoom">Crop zoom · 1× fits the whole item</label><input id="zoom" type="range" min="1" max="3" step=".05" value="1"><label>Horizontal position</label><input id="posX" type="range" min="0" max="100" value="50"><label>Vertical position</label><input id="posY" type="range" min="0" max="100" value="50"><label><input id="cleanBg" type="checkbox"> Remove simple background</label><p class="muted">Best with a plain background. Check the result before saving.</p><button id="applyCrop">Apply crop &amp; analyze</button></div><img id="preview" alt="Cropped clothing photo; tap to pick a color" style="width:100%;max-width:250px;border-radius:12px" '+(draft.photo?'src="'+draft.photo+'"':'hidden')+'><p class="muted" id="pickHint" '+(draft.photo?'':'hidden')+'>Tap the cropped photo to pick a color.</p><div id="refineItem"></div><p role="status" id="garmentStatus"></p><div class="garment-read" id="garmentRead"></div><button class="secondary" id="readAgain" hidden>Recheck photo</button><label>Item name</label><input id="itemName" maxlength="60" value="'+esc(draft.name)+'"><label for="category">Category</label><select id="category">'+typeOptions(pieceType(draft))+'</select><label>Pattern</label><select id="pattern">'+opts(['Not set',...patterns],draft.patternKnown===false?'Not set':draft.pattern)+'</select><label for="formality">Style and formality</label><select id="formality">'+opts(['Not set',...forms],draft.formalityKnown===false?'Not set':draft.formality)+'</select><label for="color">Color · tap to correct</label><input id="color" type="color" value="'+draft.color+'"> <span id="colorLabel">'+colorName(draft.color)+'</span><p class="muted">Adjust the color if the background affected detection.</p><button id="saveItem">Save item</button></section>';
+let source=null;
+function addPage(){if(!draft){editing=null;draft={name:'',category:'top',pattern:'solid',formality:'casual',color:'#536b8a',photo:''}}main.innerHTML=heading('Wardrobe studio',editing?'Edit item':'Add an item')+'<section class="panel"><label class="button device-pick add-photo">'+glyph('photo')+'Take or choose a photo<input id="file" type="file" accept="image/*"></label><p class="muted">Crop one piece to check its colors, category and style on this device. First use loads about 25 MB.</p><div id="cropControls" hidden><div id="cropWorkspace"></div><label><input id="cleanBg" type="checkbox"> Remove simple background</label><button id="applyCrop">Apply crop &amp; analyze</button></div><img id="preview" alt="Cropped clothing photo; tap to pick a color"  '+(draft.photo?'src="'+draft.photo+'"':'hidden')+'><p class="muted" id="pickHint" '+(draft.photo?'':'hidden')+'>Tap the photo to pick a color.</p><button id="inspectPhoto" type="button" class="secondary" '+(draft.photo?'':'hidden')+'>'+PhotoZoom.expand+' Zoom photo</button><div id="refineItem"></div><p role="status" id="garmentStatus"></p><div class="garment-read" id="garmentRead"></div><button class="secondary" id="readAgain" hidden>Recheck photo</button><label>Item name</label><input id="itemName" maxlength="60" value="'+esc(draft.name)+'"><label for="category">Category</label><select id="category">'+typeOptions(pieceType(draft))+'</select><label>Pattern</label><select id="pattern">'+opts(['Not set',...patterns],draft.patternKnown===false?'Not set':draft.pattern)+'</select><label for="formality">Style and formality</label><select id="formality">'+opts(['Not set',...forms],draft.formalityKnown===false?'Not set':draft.formality)+'</select><label for="color">Color · tap to correct</label><input id="color" type="color" value="'+draft.color+'"> <span id="colorLabel">'+colorName(draft.color)+'</span><p class="muted">Adjust the color if the background affected detection.</p><button id="saveItem">Save item</button></section>';
 const category=$('#category');
  const refinement=$('#refineItem');
  function refreshRefine(){
@@ -219,22 +219,51 @@ const review=()=>$('#saveItem').textContent='Save as '+category.selectedOptions[
 category.onchange=review;review();
 GarmentFields.build($('#pattern'),$('#formality'),draft);
 const reader=GarmentAnalysis.mountEditor(draft,review);
-source=null;$('#file').onchange=async e=>{let f=e.target.files[0];if(!f)return;let url=URL.createObjectURL(f),im=new Image();im.onload=()=>{URL.revokeObjectURL(url);if(location.hash!=='#add')return;source=im;refinement.replaceChildren();$('#crop').hidden=false;$('#cropControls').hidden=false;$('#zoom').value=1;$('#posX').value=$('#posY').value=50;drawCrop()};im.onerror=()=>{URL.revokeObjectURL(url);note('Could not open this photo. Try a JPEG or PNG.')};im.src=url};
-['zoom','posX','posY'].forEach(id=>$('#'+id).oninput=drawCrop);
-$('#applyCrop').onclick=()=>{drawCrop();let c=$('#crop');
-const analysisCanvas=document.createElement('canvas');
-analysisCanvas.width=c.width;analysisCanvas.height=c.height;
-analysisCanvas.getContext('2d').drawImage(c,0,0);
+source=null;
+const workspace=$('#cropWorkspace');
+let selection,request=0;
+$('#inspectPhoto').onclick=()=>PhotoZoom.inspect(draft.originalPhoto||draft.photo,draft.name||'Photo detail');
+$('#file').onchange=e=>{
+ const file=e.target.files[0];if(!file)return;
+ e.target.value=''; // Let the user crop the same original again.
+ const current=++request,url=URL.createObjectURL(file),im=new Image();
+ im.onload=()=>{
+  URL.revokeObjectURL(url);
+  if(!workspace.isConnected||current!==request)return;
+  source=im;refinement.replaceChildren();
+  $('#preview').hidden=$('#pickHint').hidden=$('#inspectPhoto').hidden=true;
+  $('#cropControls').hidden=false;
+  selection=PhotoZoom.mount(workspace,im,{inline:true});
+  requestAnimationFrame(()=>{
+   if(workspace.isConnected&&source===im&&$('#applyCrop').getBoundingClientRect().bottom>innerHeight-84)
+    workspace.scrollIntoView({block:'start',behavior:'instant'});
+  });
+ };
+ im.onerror=()=>{URL.revokeObjectURL(url);if(workspace.isConnected&&current===request)note('Could not open this photo. Try a JPEG or PNG.')};
+ im.src=url;
+};
+$('#applyCrop').onclick=()=>{
+ if(!source||!selection)return;
+ const box=selection(),c=document.createElement('canvas');
+ // Keep the model input and cleanup work bounded independently of the display.
+ const analysisCanvas=document.createElement('canvas');
+ PhotoZoom.draw(analysisCanvas,source,box,850);
+ if($('#cleanBg').checked){
+  c.width=analysisCanvas.width;c.height=analysisCanvas.height;
+  c.getContext('2d').drawImage(analysisCanvas,0,0);
+ }else PhotoZoom.draw(c,source,box,1440);
 delete draft.originalPhoto;delete draft.aiCutout;
 if($('#cleanBg').checked){draft.originalPhoto=c.toDataURL('image/png');if(!removeBackground(c))delete draft.originalPhoto;draft.photo=c.toDataURL('image/png')}else{draft.photo=c.toDataURL('image/jpeg',.92)}
 let detected;
 if($('#cleanBg').checked)detected=draft.originalPhoto?detect(c):null;
 else{
- const sample=document.createElement('canvas');sample.width=c.width;sample.height=c.height;
- sample.getContext('2d').drawImage(c,0,0);removeBackground(sample);
+ const sample=document.createElement('canvas');sample.width=analysisCanvas.width;sample.height=analysisCanvas.height;
+ sample.getContext('2d').drawImage(analysisCanvas,0,0);removeBackground(sample);
  detected=detect(sample);
 }if(detected){draft.color=detected;$('#color').value=detected;$('#colorLabel').textContent=colorName(detected)}else{draft.color=$('#color').value;note('Could not isolate clothing. Current color kept. Tap to correct.')}
-refreshRefine();$('#preview').hidden=false;$('#pickHint').hidden=false;c.hidden=true;$('#cropControls').hidden=true;source=null;reader.run(analysisCanvas)};
+refreshRefine();$('#preview').hidden=$('#pickHint').hidden=$('#inspectPhoto').hidden=false;
+$('#cropControls').hidden=true;workspace.replaceChildren();selection=null;source=null;
+reader.run(analysisCanvas)};
 $('#preview').onclick=e=>{let picked=pickPhotoColor(e.currentTarget,e.clientX,e.clientY);if(!picked){note('That spot is transparent. Tap the garment.');return}draft.color=picked;$('#color').value=picked;$('#colorLabel').textContent=colorName(picked);reader.render();note('Color selected')};
 $('#color').oninput=e=>{draft.color=e.target.value;$('#colorLabel').textContent=colorName(draft.color);reader.render()};
 $('#saveItem').onclick=async()=>{if(source){note('Apply the crop first');return}if(!draft.photo){note('Choose and crop a photo first');return}let item={...draft,id:draft.id||uid(),name:$('#itemName').value.trim()||category.value,garmentType:category.value,category:typeCatalog.get(category.value).category,patternKnown:$('#pattern').value!=='Not set',formalityKnown:$('#formality').value!=='Not set',pattern:patterns.includes($('#pattern').value)?$('#pattern').value:'solid',formality:forms.includes($('#formality').value)?$('#formality').value:'casual',color:$('#color').value};
@@ -245,15 +274,6 @@ const original=editing&&items.find(i=>i.id===editing);
 if(original&&item.name===original.name&&original.name.toLowerCase()===pieceType(original).toLowerCase()&&item.garmentType!==pieceType(original))item.name=item.garmentType;
 const previous=items;items=editing?items.map(i=>i.id===item.id?item:i):[...items,item];
 try{await save()}catch{items=previous;note('Could not save. Check device storage.');return}draft=null;editing=null;go('wardrobe');note('Item saved')}}
-function drawCrop(){
- if(!source)return;
- const canvas=$('#crop'),zoom=Number($('#zoom').value);
- const w=source.naturalWidth,h=source.naturalHeight,scale=Math.min(1,850/Math.max(w,h));
- canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
- const x=(w-w/zoom)*$('#posX').value/100,y=(h-h/zoom)*$('#posY').value/100;
- canvas.getContext('2d').drawImage(source,x,y,w/zoom,h/zoom,0,0,canvas.width,canvas.height);
- $('#posX').disabled=$('#posY').disabled=zoom===1;
-}
 // Use the same conservative cutout for the crop and outfit board.
 function removeBackground(canvas){
  const ctx=canvas.getContext('2d');
@@ -287,8 +307,14 @@ function pickPhotoColor(img,clientX,clientY){
 
 function wardrobe(){
 main.innerHTML='<div class="sectionhead">'+'<h1>Closet <small class="index-count">'+items.length+'</small></h1>'+'<button onclick="startAdd()">+ Add item</button></div><label class="srOnly" for="search">Search your closet</label><input id="search" type="search" placeholder="Search by name, color or style" value="'+esc(searchTerm)+'"><div class="filters"><select id="catF" aria-label="Filter by category"><option value="">All categories</option>'+typeOptions(catFilter,true)+'</select><select id="colF" aria-label="Filter by color"><option value="">All colors</option>'+opts(['neutral','red','orange','yellow','green','teal','blue','purple','pink'],colorFilter)+'</select></div><div id="cards" class="grid"></div>';
+$('#cards').onclick=e=>{
+ const thumb=e.target.closest('.inspect-piece');
+ if(!thumb)return;
+ const item=items.find(i=>i.id===thumb.querySelector('img').dataset.closetPiece);
+ if(item)PhotoZoom.inspect(item.originalPhoto||item.photo,item.name);
+};
 $('#search').oninput=e=>{searchTerm=e.target.value;cards()};$('#catF').value=catFilter;$('#colF').value=colorFilter;$('#catF').onchange=e=>{catFilter=e.target.value;cards()};$('#colF').onchange=e=>{colorFilter=e.target.value;cards()};cards()}
-function cards(){if(!items.length){$('#cards').innerHTML='<div class="empty-closet"><div class="collection-art" aria-hidden="true"><canvas width="990" height="540"></canvas></div><h2>Your closet is empty</h2><p>Add your first piece or try the samples.</p><button class="secondary" onclick="loadSamples()">Try sample clothes</button></div>';CollectionArt.cover($('#cards canvas'));return}let list=items.filter(i=>(!searchTerm||[i.name,pieceType(i),i.category,i.patternKnown===false?'':GarmentFields.textureOf(i),i.formalityKnown===false?'':GarmentFields.styleOf(i),colorName(i.color)].join(' ').toLowerCase().includes(searchTerm.trim().toLowerCase()))&&(!catFilter||'group-'+typeCatalog.get(pieceType(i)).group===catFilter||pieceType(i)===catFilter)&&(!colorFilter||family(i.color)===colorFilter));$('#cards').innerHTML=list.map(i=>'<article class="card"><img data-closet-piece="'+esc(i.id)+'" loading="lazy" alt="'+esc(i.name)+'" src="'+i.photo+'"><div class="info"><strong>'+esc(i.name)+'</strong><div class="muted"><span class="swatch" style="background:'+i.color+'"></span>'+colorName(i.color)+(i.name===pieceType(i)?'':' · '+esc(pieceType(i)))+'</div><div class="muted">'+[i.patternKnown===false?'':GarmentFields.textureOf(i),i.formalityKnown===false?'':GarmentFields.styleOf(i)].filter(Boolean).join(' · ')+'</div><div class="actions"><button class="secondary" onclick="startAdd(\''+i.id+'\')">Edit</button><button class="danger" onclick="removeItem(\''+i.id+'\')">Delete</button></div></div></article>').join('')||'<p>No matches. Try a different search or filter.</p>'}
+function cards(){if(!items.length){$('#cards').innerHTML='<div class="empty-closet"><div class="collection-art" aria-hidden="true"><canvas width="990" height="540"></canvas></div><h2>Your closet is empty</h2><p>Add your first piece or try the samples.</p><button class="secondary" onclick="loadSamples()">Try sample clothes</button></div>';CollectionArt.cover($('#cards canvas'));return}let list=items.filter(i=>(!searchTerm||[i.name,pieceType(i),i.category,i.patternKnown===false?'':GarmentFields.textureOf(i),i.formalityKnown===false?'':GarmentFields.styleOf(i),colorName(i.color)].join(' ').toLowerCase().includes(searchTerm.trim().toLowerCase()))&&(!catFilter||'group-'+typeCatalog.get(pieceType(i)).group===catFilter||pieceType(i)===catFilter)&&(!colorFilter||family(i.color)===colorFilter));$('#cards').innerHTML=list.map(i=>'<article class="card"><button class="inspect-piece" type="button" aria-label="Zoom photo of '+esc(i.name)+'"><img data-closet-piece="'+esc(i.id)+'" loading="lazy" alt="'+esc(i.name)+'" src="'+i.photo+'">'+PhotoZoom.expand+'</button><div class="info"><strong>'+esc(i.name)+'</strong><div class="muted"><span class="swatch" style="background:'+i.color+'"></span>'+colorName(i.color)+(i.name===pieceType(i)?'':' · '+esc(pieceType(i)))+'</div><div class="muted">'+[i.patternKnown===false?'':GarmentFields.textureOf(i),i.formalityKnown===false?'':GarmentFields.styleOf(i)].filter(Boolean).join(' · ')+'</div><div class="actions"><button class="secondary" onclick="startAdd(\''+i.id+'\')">Edit</button><button class="danger" onclick="removeItem(\''+i.id+'\')">Delete</button></div></div></article>').join('')||'<p>No matches. Try a different search or filter.</p>'}
 async function removeItem(id){
  const n=items.findIndex(i=>i.id===id);
  if(n<0)return;

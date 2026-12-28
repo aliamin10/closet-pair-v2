@@ -1,4 +1,4 @@
-Closet Pair v63 | Private release candidate
+Closet Pair v64 | Private release candidate
 
 Keep this build off the public site while phone testing and review of the
 model distribution terms are pending. It contains the complete static
@@ -8,8 +8,18 @@ Opening index.html as a file does not support workers or offline setup.
 Use test data. Keep your previous ZIP and export a backup before testing.
 
 The garment detector accepts garment-1/image.onnx at the root of the
-app or under vendor. For the v63 update, keep the existing model in
+app or under vendor. For the v64 update, keep the existing model in
 either location. Use Edit > Recheck photo to refresh an existing item.
+
+v64 adds 1× to 8× zoom in Closet > Add item. Pinch or use the slider,
+drag to position and choose Full screen for a larger view. Use crop
+returns to the editor. Apply crop & analyze confirms the framing.
+For recognition, keep the whole garment in view. Tap a saved Closet
+photo to inspect details without changing the crop, tags or colors.
+In Check a photo and Copy this look, Zoom & crop magnifies the
+current box. Reset crop restores the whole photo. Tight crops and
+small originals have fewer pixels. New JPEG crops keep up to 1440 px
+on their long edge. Background removal keeps its 850 px limit.
 
 v63 compares the whole photo and cutout for close calls between
 long-sleeved tops. Review the category before saving. You can change
