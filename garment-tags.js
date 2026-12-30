@@ -103,6 +103,98 @@ async function frameCategory(pixels){
  }
 }
 const clearGroup=frame=>frame?.score>=.55&&frame.lead>=.25;
+// Look for repeated, aligned fasteners on the torso. A few spots at the
+// neckline of a pullover are not enough. Compare local contrast rather
+// than the color of the knit, button or background.
+function frontDetails(pixels,at){
+ const light=(x,y)=>{
+  const i=4*at(x/200,y/200);
+  return (pixels[i]+2*pixels[i+1]+pixels[i+2])/4;
+ };
+ const peaks=[],sides=[[0,1],[1,0],[0,-1],[-1,0],[.7,.7],[.7,-.7],[-.7,-.7],[-.7,.7]];
+ let textured=0,seen=0;
+ const seam=new Float32Array(65);
+ for(let y=45;y<=190;y++)for(let x=68;x<=132;x++){
+  const c=light(x,y),left=light(x-1,y),right=light(x+1,y),up=light(x,y-1),down=light(x,y+1);
+  if(y<165){
+   seen++;
+   if(Math.abs(2*c-left-right)+Math.abs(2*c-up-down)>12)textured++;
+   seam[x-68]+=Math.min(35,Math.abs(light(x-2,y)-light(x+2,y)));
+  }
+  const center=(c+left+right+up+down)/5;
+  let high=0,low=0,total=0;
+  for(const [dx,dy] of sides){
+   const diff=center-(light(x+dx*4,y+dy*4)+light(x+dx*5.2,y+dy*5.2))/2;
+   high+=diff>28;low+=diff< -28;total+=diff;
+  }
+  if(high>=7||low>=7)peaks.push({x,y,contrast:Math.abs(total),sign:Math.sign(total)});
+ }
+ const dots=[];
+ for(const p of peaks.sort((a,b)=>b.contrast-a.contrast)){
+  if(!dots.some(q=>Math.hypot(q.x-p.x,q.y-p.y)<11))dots.push(p);
+  if(dots.length>=24)break;
+ }
+ let buttons=false;
+ for(const a of dots)for(const b of dots){
+  if(a.y>95||b.y<130||b.y-a.y<56||Math.abs(b.x-a.x)>(b.y-a.y)*.22)continue;
+  const slope=(b.x-a.x)/(b.y-a.y);
+  const line=dots.filter(p=>p.y>=a.y&&p.y<=b.y&&Math.abs(p.x-a.x-(p.y-a.y)*slope)<4).sort((a,b)=>a.y-b.y);
+  if(dots.length>13||line.length<3)continue;
+  // Allow a single obscured button when three strong marks have the
+  // same polarity and occupy a regular line.
+  if(line.length===3){
+   if(line.some(p=>p.sign!==a.sign||p.contrast<320))continue;
+   const step=(b.y-a.y)/3,offset=line[1].y-a.y;
+   if(step>=23&&step<=42&&Math.min(Math.abs(offset-step),Math.abs(offset-2*step))<step*.14)buttons=true;
+  }
+  const pitch=(b.y-a.y)/(line.length-1);
+  if(pitch<20||pitch>44)continue;
+  if(line.every((p,i)=>Math.abs(p.y-(a.y+i*pitch))<pitch*.25))buttons=true;
+ }
+ seam.sort();
+ return {buttons,marks:dots.filter(p=>p.y>90).length,texture:textured/seen,opening:seam[64]>Math.max(1700,seam[32]*2)};
+}
+function longSleeveChoice(types,frame,first,top){
+ const {shape,long}=top;
+ if(!shape||!frame)return null;
+ const find=label=>types.find(t=>t.label===label);
+ const knit=find('Sweater');
+ const familySupport=frame.group==='longsleeve'||frame.second==='longsleeve';
+ const weak=(frame.group==='longsleeve'&&frame.score<.6||frame.score<.32)&&
+   shape.score>3.35&&shape.mid>.9&&shape.shoulder>.8&&shape.hem>.8&&shape.sleeves>.6;
+ if(!long&&!weak)return null;
+ if(!knit||knit.similarity<.3||types[0].rank-knit.rank>.05)return null;
+ const {buttons,texture,opening,marks}=top.front;
+ const options=(label,peers)=>({pick:find(label),alternatives:peers});
+ if(buttons&&long){
+  if(frame.group==='shirt'||first.label==='Shirt')return null;
+  if(opening||texture<.48)
+   return options('Jacket',['Cardigan','Shirt']);
+  return options('Cardigan',['Jacket','Sweater']);
+ }
+ if(opening&&frame.group==='outwear'&&frame.score>.5)return null;
+ // An incomplete outline should at most break a close tie for textured fabric.
+ if(!long){
+  if(texture<.50||!['Blouse','Coat','Sweater'].includes(first.label)||types[0].rank-knit.rank>.035)return null;
+  return options('Sweater',['Sweatshirt','Blouse']);
+ }
+ // Pale sleeves can blend into the torso. A few visible gaps can
+ // break a close tie when the neckline and dense texture agree.
+ const knitOutline=shape.splits>=3&&shape.score>4.1&&shape.neck>.7&&
+   shape.sleeves>.7&&texture>.6&&!opening&&types[0].rank-knit.rank<.02;
+ if(!familySupport&&frame.score>.6&&shape.splits<5&&!knitOutline)return null;
+ if(['Hoodie','Sweatshirt','Cardigan','Blazer','Coat','Puffer','Shirt','Polo'].includes(first.label))return null;
+ if(frame.group==='outwear'&&first.label==='Jacket'){
+  if(frame.score>.8||texture<.5&&marks>=2)return options('Jacket',['Cardigan','Sweater']);
+ }
+ if(shape.splits<5&&texture<.46)return null;
+ const margin=shape.splits>=8&&!opening&&marks<2 ? .045 : .035;
+ if(types[0].rank-knit.rank>margin)return null;
+ if(first.label==='Sweater'&&clearGroup(frame)&&frame.group==='longsleeve')return null;
+ const peers=types.filter(t=>['Sweatshirt','Hoodie','Blouse','Shirt','Jacket','Cardigan'].includes(t.label));
+ return options('Sweater',peers.slice(0,2).map(t=>t.label));
+}
+
 function chooseType(types,frame,tee){
  const initial=types[0];
  if(!frame)return initial;
@@ -195,7 +287,7 @@ function textile(pixels,mask,b,texture){
  if(texture&&texture[0].label==='solid'&&texture[0].rank-texture[1].rank>.018)return 'solid';
  return density<.05?'solid':'Not set';
 }
-async function labelGarment(pixels,mask,width,height){
+async function labelGarment(pixels,mask,width,height,top){
  const box=fabricBounds(mask),ratio=box.w*width/(box.h*height);
  if(box.w<14||box.h<14)return null;
  let input,outputs;
@@ -232,7 +324,9 @@ async function labelGarment(pixels,mask,width,height){
   }
   const types=nearest('type',features,prior);
   const frame=await frameCategory(pixels).catch(()=>null);
-  const first=chooseType(types,frame,tee);
+  const guess=chooseType(types,frame,tee);
+  const detail=longSleeveChoice(types,frame,guess,top);
+  const first=detail?.pick||guess;
   if(first.label==='other'||first.similarity<.29&&!(frame?.score>.38&&(first.label==='Shoes'||families[frame.group].includes(first.label)))){
    const pattern=textile(pixels,mask,box,null);
    return {type:null,pattern,style:'Not set',uncertain:true};
@@ -249,7 +343,8 @@ async function labelGarment(pixels,mask,width,height){
   const styles=nearest('style',features,bias);
   const pattern=textile(pixels,mask,box,nearest('texture',features));
   const style=styles[0].rank-styles[1].rank<.002?'Not set':styles[0].label;
-  return {type,pattern,style,...reviewTypes(first,types,frame)};
+  const review=detail?{uncertain:true,alternatives:detail.alternatives}:reviewTypes(first,types,frame);
+  return {type,pattern,style,...review};
  }catch(e){
   console.warn('Local garment tags unavailable',e.message);
   return null;

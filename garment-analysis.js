@@ -49,7 +49,7 @@ const GarmentAnalysis=(()=>{
     const ctx=thumb.getContext('2d',{willReadFrequently:true});
     ctx.drawImage(canvas,0,0,320,320);
     const pixels=ctx.getImageData(0,0,320,320).data;
-    worker ||= new Worker('./garment-worker.js?v=63');
+    worker ||= new Worker('./garment-worker.js?v=65');
     worker.onerror=e=>{e.preventDefault();fallback()};
     worker.onmessageerror=fallback;
     worker.onmessage=({data})=>{
@@ -104,13 +104,16 @@ const GarmentAnalysis=(()=>{
   label.textContent=palette.some(p=>p.color===item.color)?
     'Estimated shares. Tap a swatch or the fabric in the photo to choose the matching color.':
     'Using your color · '+colorName(item.color)+'. Tap a swatch to switch back.';
+  if(['black','navy blue'].includes(colorName(item.color))&&item.color===palette[0].color)
+   label.textContent='Black and navy can look alike in mixed light. Tap an evenly lit spot to check the color. Percentages show fabric area.';
   panel.append(label);
  }
  function mountEditor(item,review){
   const owner=$('#refineItem'),view=$('#garmentRead'),status=$('#garmentStatus'),recheck=$('#readAgain');
   const color=$('#color'),save=$('#saveItem');
   const category=$('#category');
-  let token=0,chosenType=null;
+  let token=0,chosenType=null,chosenColor=null;
+  color.addEventListener('input',()=>{chosenColor=color.value});
   // Keep manual corrections while rechecking this photo in the editor.
   category.addEventListener('change',()=>{chosenType=category.value});
   function render(){
@@ -127,10 +130,11 @@ const GarmentAnalysis=(()=>{
    try{
     const result=await measure(canvas||await garmentCanvas(item.originalPhoto||item.photo),owner,status);
     if(!owner.isConnected||ticket!==token)return;
+    if(canvas){chosenType=null;chosenColor=null}
     if(canvas||!editing||result.palette.length)apply(item,result);
+    if(chosenColor)item.color=chosenColor;
     color.value=item.color;$('#colorLabel').textContent=colorName(item.color);
     const choices=document.createElement('div');
-    if(canvas)chosenType=null;
     $('#categoryReview')?.remove();
     choices.id='categoryReview';category.after(choices);
     if(result.tags){

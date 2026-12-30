@@ -86,6 +86,10 @@ function family(hex){
 // Use the same vocabulary for a measured color wherever it appears.
 function colorName(hex){
   const [h,s,v]=hsv(hex),f=family(hex);
+  // Give muted warm grays and dusty purples the same name on either
+  // side of the neutral threshold. Keep the scoring families intact.
+  if(h>=20&&h<48&&v>.55&&v<.76&&s>=.09&&s<.2)return 'taupe';
+  if(h>=300&&h<=340&&v>=.28&&v<.5&&s>=.16&&s<=.28)return 'plum';
   if(isWarmNeutral(h,s,v)){
     if(v>=.90)return s>.31&&h<40?'peach':'cream';
     if(h>=48)return 'khaki';
@@ -111,6 +115,7 @@ function colorName(hex){
   }
   if(f==='teal')return s<.20?'blue gray':v>.68?'turquoise':'teal';
   if(f==='blue'){
+    if(h>=210&&h<=245&&s>.68&&v>=.48)return 'royal blue';
     if((v<.45&&s>=.20)||(v<.55&&s>=.35))return 'navy blue';
     if(s<.2)return 'blue gray';
     if(v>.74&&s<.53)return 'sky blue';
@@ -264,7 +269,7 @@ else{
 refreshRefine();$('#preview').hidden=$('#pickHint').hidden=$('#inspectPhoto').hidden=false;
 $('#cropControls').hidden=true;workspace.replaceChildren();selection=null;source=null;
 reader.run(analysisCanvas)};
-$('#preview').onclick=e=>{let picked=pickPhotoColor(e.currentTarget,e.clientX,e.clientY);if(!picked){note('That spot is transparent. Tap the garment.');return}draft.color=picked;$('#color').value=picked;$('#colorLabel').textContent=colorName(picked);reader.render();note('Color selected')};
+$('#preview').onclick=e=>{let picked=pickPhotoColor(e.currentTarget,e.clientX,e.clientY);if(!picked){note('That spot is transparent. Tap the garment.');return}$('#color').value=picked;$('#color').dispatchEvent(new Event('input'));note('Color selected')};
 $('#color').oninput=e=>{draft.color=e.target.value;$('#colorLabel').textContent=colorName(draft.color);reader.render()};
 $('#saveItem').onclick=async()=>{if(source){note('Apply the crop first');return}if(!draft.photo){note('Choose and crop a photo first');return}let item={...draft,id:draft.id||uid(),name:$('#itemName').value.trim()||category.value,garmentType:category.value,category:typeCatalog.get(category.value).category,patternKnown:$('#pattern').value!=='Not set',formalityKnown:$('#formality').value!=='Not set',pattern:patterns.includes($('#pattern').value)?$('#pattern').value:'solid',formality:forms.includes($('#formality').value)?$('#formality').value:'casual',color:$('#color').value};
 GarmentFields.store(item,$('#pattern').value,$('#formality').value);
@@ -1013,9 +1018,8 @@ function mountDevicePieces(body,update,refresh){
    try{
     const im=new Image();
     await new Promise((ok,fail)=>{im.onload=ok;im.onerror=fail;im.src=url});
-    const c=document.createElement('canvas'),s=Math.min(1,850/Math.max(im.width,im.height));
-    c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);
-    c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+    const c=document.createElement('canvas');
+    PhotoZoom.draw(c,im,{x:0,y:0,w:1,h:1},850);
     const photo=file.type==='image/png'?c.toDataURL('image/png'):c.toDataURL('image/jpeg',.91);
     if(!photo.startsWith('data:image/'))throw Error('Image could not be read');
     const cut=await makeCutout(photo).catch(()=>null);
